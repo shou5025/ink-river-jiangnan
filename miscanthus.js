@@ -102,9 +102,9 @@ export function makeShoalSiltTexture(size=256){
   const dune=.5+.19*Math.sin(2*u+v)+.14*Math.cos(3*v-u)+.10*Math.sin(7*u-5*v);
   const grain=(r()-.5)*13,vein=.5+.5*Math.sin(15*u+10*v+.6*Math.sin(v*3));
   const i=(y*size+x)*4;
-  data[i]=Math.max(0,Math.min(255,235+17*dune+grain));
-  data[i+1]=Math.max(0,Math.min(255,224+18*dune+grain-3*vein));
-  data[i+2]=Math.max(0,Math.min(255,193+28*dune+grain-4*vein));data[i+3]=255;
+  data[i]=Math.max(0,Math.min(255,241+12*dune+grain));
+  data[i+1]=Math.max(0,Math.min(255,236+13*dune+grain-2*vein));
+  data[i+2]=Math.max(0,Math.min(255,210+23*dune+grain-3*vein));data[i+3]=255;
  }
  const tex=new THREE.DataTexture(data,size,size,THREE.RGBAFormat);
  tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
