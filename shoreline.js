@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import {naturalReach,shallowReach,smooth} from './scenery-plan.js?v=992';
 // Shared mathematical seam between visible terrain and real submerged bank.
 export function shoreTongue(s,side,d){return shallowReach(s)*Math.max(0,Math.sin(s*.083+side*.9))*1.8*(1-Math.min(1,Math.max(0,d)/4));}
+export function naturalToeWidth(s){return .14+2.31*naturalReach(s);}
 export function shoreBedHeight(s,x,half,nativeY,bankY){
  const side=x<0?-1:1,edge=Math.max(0,half(s)-Math.abs(x)),tongue=shoreTongue(s,side,0),d=-edge+tongue,f=smooth(.01,.10,naturalReach(s));if(f<=0)return nativeY;
- const toe=-2.45,y=d>=toe?Math.min(-.025,bankY(s,side,d)):bankY(s,side,toe)*(1-smooth(0,1.65,toe-d))+nativeY*smooth(0,1.65,toe-d);
+ const toe=-naturalToeWidth(s),y=d>=toe?Math.min(-.025,bankY(s,side,d)):bankY(s,side,toe)*(1-smooth(0,1.65,toe-d))+nativeY*smooth(0,1.65,toe-d);
  return nativeY+(y-nativeY)*f;
 }
 // Clip actual bank triangles at water level, retaining UVs and interpolated

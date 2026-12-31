@@ -63,9 +63,9 @@ export function makeHydrangeaAtlas(){
  c.save();c.translate(192,64);c.rotate(Math.PI/4);
  for(let j=0;j<4;j++){
   c.save();c.rotate(j*Math.PI/2);
-  const g=c.createLinearGradient(0,4,0,-52);g.addColorStop(0,'#a5a3a7');g.addColorStop(.29,'#dad6d9');g.addColorStop(.77,'#fffdfd');g.addColorStop(1,'#e6e2e4');
+  const g=c.createLinearGradient(0,4,0,-52);g.addColorStop(0,'#c4bfca');g.addColorStop(.29,'#e6e2e8');g.addColorStop(.77,'#fffdfd');g.addColorStop(1,'#eeebee');
   c.fillStyle=g;c.beginPath();c.moveTo(0,5);c.bezierCurveTo(-15,-6,-26,-21,-21,-38);c.bezierCurveTo(-18,-54,-6,-55,0,-48);c.bezierCurveTo(11,-58,24,-50,23,-34);c.bezierCurveTo(26,-17,13,-4,0,5);c.closePath();c.fill();
-  c.lineWidth=.8;c.strokeStyle='rgba(142,134,142,.28)';c.beginPath();c.moveTo(0,-3);c.quadraticCurveTo(1,-22,0,-47);c.stroke();
+  c.lineWidth=.8;c.strokeStyle='rgba(142,134,142,.14)';c.beginPath();c.moveTo(0,-3);c.quadraticCurveTo(1,-22,0,-47);c.stroke();
   for(let n=0;n<3;n++){const y=-13-9*n;c.beginPath();c.moveTo(0,y);c.quadraticCurveTo(7,y-5,12+2*n,y-10);c.moveTo(0,y);c.quadraticCurveTo(-7,y-5,-12-2*n,y-10);c.stroke();}
   c.restore();
  }
