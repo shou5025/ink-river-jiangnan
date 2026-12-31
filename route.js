@@ -81,3 +81,33 @@ export function ringWater(){
  }
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(UV,2));g.setIndex(I);g.computeVertexNormals();g.computeBoundingSphere();return g;
 }
+
+// The circular water is a single Reflector: one mirror pass, one draw call.
+// Its original tessellation is retained, but vertex-wave work is submitted
+// only for the arc enclosing every conservatively visible section. A repeated
+// index sequence allows a single contiguous draw even across the lap seam.
+export function createWaterDrawWindow(mesh,sectionRows=40){
+ const g=mesh.geometry,rows=ROUTE_LENGTH*2,cols=42,stride=cols*6,p=g.attributes.position,src=g.index.array,sections=[];
+ if(src.length!==rows*stride||rows%sectionRows!==0)return {update:()=>src.length/3,fullTriangles:src.length/3};
+ const indices=new Uint32Array(src.length*2);indices.set(src);indices.set(src,src.length);g.setIndex(new THREE.BufferAttribute(indices,1));
+ mesh.updateMatrixWorld(true);
+ const v=new THREE.Vector3(),box=new THREE.Box3();
+ for(let row=0;row<rows;row+=sectionRows){
+  box.makeEmpty();for(let j=row;j<=row+sectionRows;j++)for(let i=0;i<=cols;i++){v.fromBufferAttribute(p,j*(cols+1)+i);box.expandByPoint(v);}
+  // Includes the entire maximum water displacement; box transformed into
+  // world coordinates once because the river itself never moves.
+  box.min.z-=2;box.max.z+=2;box.applyMatrix4(mesh.matrixWorld);sections.push(box.clone());
+ }
+ const n=sections.length,visible=new Uint8Array(n),proj=new THREE.Matrix4(),frustum=new THREE.Frustum();
+ function update(camera){
+  camera.updateMatrixWorld(true);proj.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);frustum.setFromProjectionMatrix(proj);
+  let count=0;for(let i=0;i<n;i++){visible[i]=frustum.intersectsBox(sections[i])?1:0;count+=visible[i];}
+  if(!count){g.setDrawRange(0,0);return 0;}
+  let longest=0,end=-1,run=0;
+  for(let i=0;i<2*n;i++){if(!visible[i%n]){run=Math.min(n,run+1);if(run>longest){longest=run;end=i;}}else run=0;}
+  const first=(end+1)%n,total=n-longest;
+  g.setDrawRange(first*sectionRows*stride,total*sectionRows*stride);
+  return total*sectionRows*stride/3;
+ }
+ return {update,fullTriangles:src.length/3,sections,sectionRows,stride};
+}
