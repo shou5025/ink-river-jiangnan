@@ -4,7 +4,7 @@ import {titleCruise} from './title-cruise.js?v=10001';
 import {waterCausticGLSL} from './water-caustic.js?v=9955';
 import {sunVisibilityGLSL,riverMaskGLSL,dawnZoneGLSL} from './sun-visibility.js?v=9943';
 import {createDrizzle,drizzleAt} from './drizzle.js?v=10004';
-import {makeOilPaperUmbrella,openOilPaperUmbrella} from './oil-paper-umbrella.js?v=9931';
+import {makeOilPaperUmbrella,openOilPaperUmbrella} from './oil-paper-umbrella.js?v=10007';
 import {mapleCrownPlan} from './maple-tree.js?v=9930';
 import {makeRoofContact,makeRoofFascia} from './roof-join.js?v=9928';
 import {repairNpcMale} from './npc-arms.js?v=9953';
@@ -46,7 +46,7 @@ import {createRiverbed} from './riverbed.js?v=10004';
 import {masonryBuilder} from './masonry.js?v=23';
 import {makeWallPlants} from './wallplants.js?v=91';
 import {SECTOR,SECTORS,ROUTE_LENGTH,RADIUS,K,mod,nearPeriod,routeDelta,yawFor,center,half,ringPoint,logicalPoint,bendStatic,repeatSector,placeRingObject,ringWater,createWaterDrawWindow,shapeSectorClone,lotusBasinWidth,baseHalf,baseCenter,straightReachShift} from './route.js?v=10005';
-import {createMorning} from './morning.js?v=10006';
+import {createMorning} from './morning.js?v=10007';
 import {createFloating,riverSurfaceHeight} from './floating.js?v=10004';
 import {createLotus} from './lotus.js?v=10004';
 import {RiverFluid} from './fluid.js?v=10004';
@@ -3327,33 +3327,34 @@ const water=new Reflector(ringWater(),{
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
  }`}});water.rotation.x=-PI/2;water.position.set(0,0,0);water.material.uniforms.fluidTexture.value=fluid.texture;water.material.uniforms.bedColor.value=riverbed.target.texture;water.material.uniforms.bedDepth.value=riverbed.target.depthTexture;water.material.uniforms.sunShadowMatrix.value=sun.shadow.matrix;water.material.uniforms.waveNormals.value=waveNormals;scene.add(water);const waterWindow=createWaterDrawWindow(water);let drawnWaterTriangles=waterWindow.fullTriangles;
-// Low banks of moving vapor, layered with distance fog rather than an opaque white curtain.
-const fogCanvas=document.createElement('canvas');fogCanvas.width=256;fogCanvas.height=128;{
- const ctx=fogCanvas.getContext('2d');ctx.clearRect(0,0,256,128);
- for(let i=0;i<15;i++){const x=36+(i*47)%184,y=48+(i*13)%33,r=34+(i*7)%30;
- const g=ctx.createRadialGradient(x,y,1,x,y,r);g.addColorStop(0,'rgba(239,244,239,.27)');g.addColorStop(.45,'rgba(239,244,239,.17)');g.addColorStop(1,'rgba(239,244,239,0)');ctx.fillStyle=g;ctx.fillRect(x-r,y-r,r*2,r*2);}
-}
-const fogTexture=new THREE.CanvasTexture(fogCanvas);fogTexture.colorSpace=THREE.SRGBColorSpace;
-const fogLayers=[]; // depth-based vapor replaces billboard fog, avoiding square artifacts
 let surfaceMistTravel=0;
 // Irregular air pockets, independent from bridge placement. Some clear reaches remain.
-const mistCrossings=[{s:1997,y:3.15,a:.43,w:6.8,h:3.1,l:7.2},{s:20,y:2.6,a:.42,w:5.6,h:2.4,l:6.5},{s:42,y:3.2,a:.48,w:6.2,h:2.9,l:7.8},{s:66,y:2.2,a:.65},{s:93,y:3.3,a:.52,w:5.9,h:2.7,l:6.4},{s:124,y:2.8,a:.50,w:6.3,h:2.4,l:7.6},{s:154,y:2.6,a:.45,w:5.6,h:2.3,l:6.3},{s:235,y:3.3,a:.50},{s:322,y:4.4,a:.46},{s:437,y:2.0,a:.62},{s:551,y:3.8,a:.45},{s:814,y:2.2,a:.60},{s:995,y:3.7,a:.42},{s:1175,y:2.4,a:.47},{s:1395,y:3.8,a:.52},{s:1630,y:2.1,a:.35}];
-const approachMist={center:new THREE.Vector3(),radius:new THREE.Vector3(4.3,2.5,4.3),active:0};
+// Distinct drifting banks of mist occupy the canal itself, not the camera.
+// The player can enter and leave their soft 3D volumes. Three nearest
+// pockets have smooth distance weights to avoid swapping a visible layer.
+const mistCrossings=[
+ {s:1999,y:1.75,a:1.05,w:5.0,h:2.10,l:7.8},
+ {s:20,y:1.48,a:.86,w:4.9,h:1.68,l:6.7},
+ {s:42,y:1.62,a:.80,w:4.4,h:1.70,l:7.0},
+ {s:66,y:1.25,a:.80,w:4.0,h:1.45,l:5.8},
+ {s:93,y:1.65,a:.68,w:4.8,h:1.75,l:6.4},
+ {s:124,y:1.42,a:.75,w:4.7,h:1.55,l:6.3},
+ {s:154,y:1.32,a:.60,w:4.4,h:1.42,l:6.1}
+];
+const approachMist=Array.from({length:3},()=>({center:new THREE.Vector3(),radius:new THREE.Vector3(4,1.5,6),active:0}));
 function fogPocket(viewer,t){
- let nearest=null,pocket=null,dd=Infinity;
- for(const q of mistCrossings){const ss=nearPeriod(q.s,viewer,ROUTE_LENGTH),d=Math.abs(ss-(viewer-7.8));if(d<dd){dd=d;nearest=ss;pocket=q;}}
- if(nearest===null||dd>48){approachMist.active=0;return;}
- const phase=nearest+Math.sin(t*.14+nearest)*.9;
- approachMist.center.copy(ringPoint(loc(phase,Math.sin(surfaceMistTravel*.16+nearest*.1)*2.15,pocket.y)));
- approachMist.radius.set(pocket.w??5.6,pocket.h??(2.9+(pocket.y-2)*.55),pocket.l??6.8);
- const townExit=mod(viewer,ROUTE_LENGTH);
- const localAttenuation=1-.52*smoothStepJS(135,230,townExit)*(1-smoothStepJS(310,350,townExit));
- approachMist.active=pocket.a*(1-smoothStepJS(19,38,dd))*localAttenuation;
+ const candidates=mistCrossings.map(q=>({q,ss:nearPeriod(q.s,viewer,ROUTE_LENGTH)}));
+ for(const v of candidates){const delta=v.ss-viewer;v.weight=(1-smoothStepJS(27,40,delta))*(1-smoothStepJS(9,17,-delta));}
+ candidates.sort((a,b)=>b.weight-a.weight||Math.abs(a.ss-viewer-6)-Math.abs(b.ss-viewer-6));
+ for(let i=0;i<approachMist.length;i++){
+  const v=candidates[i],out=approachMist[i];out.active=0;if(!v||v.weight<=.001)continue;
+  const q=v.q,ss=v.ss,phase=ss+Math.sin(t*.115+ss)*1.6;
+  out.center.copy(ringPoint(loc(phase,Math.sin(surfaceMistTravel*.14+ss*.1)*1.30,q.y+.13*Math.sin(t*.18+ss))));
+  out.radius.set(q.w,q.h,q.l);out.active=q.a*v.weight;
+ }
 }
-
 function updateMist(s,t,dt){
  surfaceMistTravel+=dt*(.20+.85*windGust.value);fogPocket(s,t);
- for(const f of fogLayers){const fs=nearPeriod(f.at,s),dist=Math.abs(fs-s);f.sp.visible=dist<126&&fs>s-18;if(f.sp.visible)f.sp.position.copy(ringPoint(loc(fs+Math.sin(t*.063+f.phase)*3,f.x+Math.cos(t*.074+f.phase)*1.15,.80+Math.sin(t*.14+f.phase)*.16)));f.sp.material.opacity=f.opacity*smoothStepJS(5,24,dist)*(1.-smoothStepJS(105,135,dist))*(1-.65*shallowReach(fs));}
 }
 // Previous translucent cone meshes removed. Depth-aware morning scattering is rendered in morning.js.
 architectureStats.lightShafts=0;

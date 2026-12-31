@@ -114,10 +114,10 @@ ${riverMaskGLSL}
  const blur=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,toneMapped:false,uniforms:{source:{value:null},direction:{value:new THREE.Vector2()}},vertexShader:quadVS,fragmentShader:`varying vec2 vUv;uniform sampler2D source;uniform vec2 direction;
  void main(){vec3 c=texture2D(source,vUv).rgb*.204164;for(int i=1;i<=5;i++){float n=float(i);float w=exp(-.115*n*n)*.119;c+=(texture2D(source,vUv+direction*n).rgb+texture2D(source,vUv-direction*n).rgb)*w;}gl_FragColor=vec4(c,1.);}`});
  const composite=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,toneMapped:true,
-  uniforms:{mistSamples:{value:12},aoSamples:{value:8},sceneTex:{value:target.texture},depthTex:{value:target.depthTexture},invProj:{value:invProj},cameraWorld:{value:cameraWorld},clock:{value:0},riverWind:{value:0},mistCenter:{value:new THREE.Vector3()},mistRadius:{value:new THREE.Vector3(4.3,2.5,4.3)},mistActive:{value:0},lightTex:{value:scatter.texture},bloomTex:{value:bloomA.texture},glintTex:{value:brightSeed.texture},lightPixel:{value:new THREE.Vector2(1,1)},scenePixel:{value:new THREE.Vector2(1,1)},hdr:{value:hdr?1:0},marshClarity:{value:0},postStrength:{value:1}},
+  uniforms:{mistSamples:{value:12},aoSamples:{value:8},sceneTex:{value:target.texture},depthTex:{value:target.depthTexture},invProj:{value:invProj},cameraWorld:{value:cameraWorld},clock:{value:0},riverWind:{value:0},mistCenter:{value:Array.from({length:3},()=>new THREE.Vector3())},mistRadius:{value:Array.from({length:3},()=>new THREE.Vector3(4,1.5,6))},mistActive:{value:new Float32Array(3)},lightTex:{value:scatter.texture},bloomTex:{value:bloomA.texture},glintTex:{value:brightSeed.texture},lightPixel:{value:new THREE.Vector2(1,1)},scenePixel:{value:new THREE.Vector2(1,1)},hdr:{value:hdr?1:0},marshClarity:{value:0},postStrength:{value:1}},
   vertexShader:quadVS,
   fragmentShader:`
-  varying vec2 vUv;uniform sampler2D sceneTex,lightTex,bloomTex,depthTex,glintTex;uniform mat4 invProj,cameraWorld;uniform float clock,riverWind,mistActive,marshClarity;uniform vec3 mistCenter,mistRadius;uniform vec2 lightPixel,scenePixel;uniform float hdr,postStrength;uniform int mistSamples,aoSamples;
+  varying vec2 vUv;uniform sampler2D sceneTex,lightTex,bloomTex,depthTex,glintTex;uniform mat4 invProj,cameraWorld;uniform float clock,riverWind,marshClarity;uniform float mistActive[3];uniform vec3 mistCenter[3],mistRadius[3];uniform vec2 lightPixel,scenePixel;uniform float hdr,postStrength;uniform int mistSamples,aoSamples;
   vec3 viewAt(vec2 uv){float d=texture2D(depthTex,clamp(uv,vec2(.001),vec2(.999))).r;vec4 p=invProj*vec4(uv*2.-1.,d*2.-1.,1.);return p.xyz/p.w;}
   // Subtle depth-based contact occlusion at actual junctions (shoes/deck,
   // beams/walls, steps/ground). No fake projected planes in air.
@@ -226,23 +226,25 @@ ${riverMaskGLSL}
   }
   // A camera ray intersecting an actual local fog volume receives fog
   // only over its path through the moving ellipsoid, capped by scene depth.
-  float crossingFog(vec3 dst){
-   if(mistActive<.001)return 0.;
+  float crossingFog(vec3 dst,vec3 center,vec3 radius,float strength){
+   if(strength<.001)return 0.;
    vec3 eye=cameraWorld[3].xyz,d=dst-eye;
-   vec3 o=(eye-mistCenter)/mistRadius,v=d/mistRadius;
+   float len=length(d);if(len<1.8)return 0.;
+   vec3 o=(eye-center)/radius,v=d/radius;
    float A=dot(v,v),B=dot(o,v),C=dot(o,o)-1.,disc=B*B-A*C;
    if(A<.000001||disc<=0.)return 0.;
-   float rt=sqrt(disc),lo=max(0.,(-B-rt)/A),hi=min(1.,(-B+rt)/A);
+   float rt=sqrt(disc),lo=max(1.8/len,(-B-rt)/A),hi=min(1.,(-B+rt)/A);
    if(hi<=lo)return 0.;
    float optical=0.;
    for(int j=0;j<4;j++){
     float u=mix(lo,hi,(float(j)+.5)/4.);vec3 p=o+v*u,wp=eye+d*u;
-    float envelope=pow(max(0.,1.-dot(p,p)),.76);
-    float w=.65+.20*sin(wp.x*1.33+wp.z*.68-riverWind*.48)+.12*sin(wp.z*1.89-wp.y*1.52+riverWind*.36);
-    optical+=envelope*w;
+    float envelope=pow(max(0.,1.-dot(p,p)),1.24);
+    float w=.55+.26*sin(wp.x*.82+wp.z*.51-riverWind*.48)+.16*sin(wp.z*1.39-wp.y*.92+riverWind*.36);
+    // Exclude the immediate camera neighbourhood with a smooth fade.
+    optical+=envelope*max(.08,w)*smoothstep(1.8,4.8,len*u);
    }
-   float tau=length(d)*(hi-lo)*optical*.026;
-   return .23*(1.-exp(-tau/.23))*mistActive;
+   float tau=len*(hi-lo)*optical*.071*strength;
+   return .36*(1.-exp(-tau/.36));
   }
   // Tiny lens diffraction arms on the few genuine golden peaks, not
   // sprites over the water. Existing wide bloom supplies the soft halo.
@@ -275,9 +277,11 @@ ${riverMaskGLSL}
    float localFog=ambientRiverMist(wp);
    float oldFogZone=oldTownMist(cameraWorld[3].xyz);
    // Combine extinction in one continuous volume instead of applying
-   // independent, flattening colour washes. The former camera-crossing
-   // pocket is intentionally omitted; only actual river air remains.
-   float tau=localFog*postStrength*(1.-.60*marshClarity);
+   // independent, flattening colour washes. These pockets are anchored
+   // in the river, depth-clipped and never attached to the camera.
+   float cloud=0.;
+   for(int j=0;j<3;j++)cloud+=crossingFog(wp,mistCenter[j],mistRadius[j],mistActive[j]);
+   float tau=(localFog+.42*(1.-exp(-cloud/.42)))*postStrength*(1.-.60*marshClarity);
    float cap=mix(.23,.38,oldFogZone);
    float merged=cap*(1.-exp(-tau/cap));
    c=mix(c,mix(vec3(.54,.61,.56),vec3(.60,.66,.61),oldFogZone),merged);
@@ -309,7 +313,7 @@ ${riverMaskGLSL}
  function render(scene,camera,t,wind=0,mist=null){
   const previous=renderer.getRenderTarget();renderer.setRenderTarget(target);renderer.render(scene,camera);
   camera.updateMatrixWorld(true);
-  invProj.copy(camera.projectionMatrixInverse);cameraWorld.copy(camera.matrixWorld);eye.setFromMatrixPosition(camera.matrixWorld);lightDir.copy(sun.position).sub(sun.target.position).normalize();shadowMatrix.copy(sun.shadow.matrix);scattering.uniforms.clock.value=t;scattering.uniforms.sunPower.value=sun.intensity;scattering.uniforms.airWind.value=wind;scattering.uniforms.shadowTexel.value=1/sun.shadow.mapSize.x;composite.uniforms.clock.value=t;composite.uniforms.riverWind.value=wind;composite.uniforms.mistActive.value=mist?.active||0;if(mist){composite.uniforms.mistCenter.value.copy(mist.center);composite.uniforms.mistRadius.value.copy(mist.radius);}
+  invProj.copy(camera.projectionMatrixInverse);cameraWorld.copy(camera.matrixWorld);eye.setFromMatrixPosition(camera.matrixWorld);lightDir.copy(sun.position).sub(sun.target.position).normalize();shadowMatrix.copy(sun.shadow.matrix);scattering.uniforms.clock.value=t;scattering.uniforms.sunPower.value=sun.intensity;scattering.uniforms.airWind.value=wind;scattering.uniforms.shadowTexel.value=1/sun.shadow.mapSize.x;composite.uniforms.clock.value=t;composite.uniforms.riverWind.value=wind;for(let i=0;i<3;i++){const q=mist?.[i];composite.uniforms.mistActive.value[i]=q?.active||0;if(q){composite.uniforms.mistCenter.value[i].copy(q.center);composite.uniforms.mistRadius.value[i].copy(q.radius);}}
   if(sun.shadow.map){scattering.uniforms.shadowReady.value=1;scattering.uniforms.shadowTex.value=sun.shadow.map.texture;}
   quad.material=scattering;renderer.setRenderTarget(scatter);renderer.render(fxScene,fxCam);
   quad.material=bright;renderer.setRenderTarget(brightSeed);renderer.render(fxScene,fxCam);quad.material=blur;blur.uniforms.source.value=brightSeed.texture;blur.uniforms.direction.value.set(1.6/bloomA.width,0);renderer.setRenderTarget(bloomB);renderer.render(fxScene,fxCam);blur.uniforms.source.value=bloomB.texture;blur.uniforms.direction.value.set(0,1.6/bloomB.height);renderer.setRenderTarget(bloomA);renderer.render(fxScene,fxCam);
