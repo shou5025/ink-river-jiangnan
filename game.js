@@ -1,7 +1,7 @@
 import {GraphicsBudget,compactEvents} from './performance.js?v=10004';
 import {retargetSeatedLegs,SEATED_LIFT} from './seated-rower.js?v=10003';
-import {titleCruise} from './title-cruise.js?v=10001';
-import {waterCausticGLSL,causticFoldAtlas} from './water-caustic.js?v=10100';
+import {titleCruise,advanceTitleCruise,titlePassingOffset} from './title-cruise.js?v=10104';
+import {waterCausticGLSL,causticFoldAtlas} from './water-caustic.js?v=10104';
 import {sunVisibilityGLSL,riverMaskGLSL,dawnZoneGLSL} from './sun-visibility.js?v=9943';
 import {createDrizzle,drizzleAt} from './drizzle.js?v=10004';
 import {makeOilPaperUmbrella,openOilPaperUmbrella} from './oil-paper-umbrella.js?v=10007';
@@ -3782,7 +3782,7 @@ for(const [start,moorSide] of [[637,-1],[658,-1],[688,1],[718,1],[747,-1],[792,1
 const waterMarketPlan=makeWaterMarketPlan(half,docks,LOTUS_BRIDGE_S);
 for(const config of waterMarketPlan)traffic.push(otherBoat(config,traffic.length));
 const marketCustomerPlan=makeMarketCustomers(waterMarketPlan,docks,half);for(const config of marketCustomerPlan)traffic.push(otherBoat(config,traffic.length));
-function poseTraffic(ob,t,viewerS=0){
+function poseTraffic(ob,t,viewerS=0,scenic=false,dt=0){
  if(ob.npcRainCape){const wet=drizzleAt(ob.s)>.06;ob.npcRainCape.visible=wet;for(const a of ob.rigInfo.costume||[])if(a.userData.simpleRainCape)a.visible=!wet;}
  if(ob.moored){
   ob.driver.visible=Math.abs(ob.s-viewerS)<82;
@@ -3798,9 +3798,39 @@ function poseTraffic(ob,t,viewerS=0){
   }
   ob.paddle.position.set(-ob.moorSide*ob.width*.35,.32,-ob.length*.23);ob.paddle.rotation.set(PI/2,0,0);return;
  }
- ob.x=ob.customer?ob.customerX:cityGateSafeOffset(ob.s,zigzagSafeOffset(ob.s,marketTrafficLane(ob.s,(half(ob.s)*(1-shallowReach(ob.s))+8.0*shallowReach(ob.s))*ob.lane+Math.sin(t*.18+ob.phase)*.32+Math.sin(ob.s*.039+ob.phase)*.19,half)),Math.max(1.55,ob.width*.5+.65));
+ const base=ob.customer?ob.customerX:cityGateSafeOffset(ob.s,zigzagSafeOffset(ob.s,marketTrafficLane(ob.s,(half(ob.s)*(1-shallowReach(ob.s))+8.0*shallowReach(ob.s))*ob.lane+Math.sin(t*.18+ob.phase)*.32+Math.sin(ob.s*.039+ob.phase)*.19,half)),Math.max(1.55,ob.width*.5+.65));
+ ob.x=base;let passingTurn=0;
+ if(scenic&&!ob.customer&&(Math.abs(routeDelta(ob.s,viewerS))<48||Math.abs(ob.titleShift||0)>.001)){
+  const ds=routeDelta(ob.s,viewerS),width=half(ob.s),margin=Math.max(1.55,ob.width*.5+.65);
+  if(ds>46||ds< -25)ob.titlePassSide=0;
+  if(ds>12&&ds<=46&&!ob.titlePassSide){
+   const side=ob.direction<0?-1:1,meeting=viewerS+ds*1.85/Math.max(.36,1.85-ob.direction*ob.speed);
+   // Pick the opposite lane only if the anticipated narrow landing
+   // leaves insufficient space on the normal passing side. Hold the
+   // decision throughout the encounter to prevent oscillation.
+   const narrowDock=docks.some(d=>d.side===side&&Math.abs(routeDelta(d.s,meeting))<6&&half(d.s)<4.8);
+   ob.titlePassSide=narrowDock?-side:side;
+  }
+  const target=titlePassingOffset({distance:ds,base,half:width,width:ob.width,direction:ob.direction,passingSide:ob.titlePassSide});
+  // Keep the NPC in its existing navigable corridor even during the
+  // courtesy manoeuvre. The player's deterministic route does not change.
+  const safe=x=>cityGateSafeOffset(ob.s,dockSafeOffset(ob.s,zigzagSafeOffset(ob.s,marketTrafficLane(ob.s,clamp(x,-width+margin,width-margin),half)),docks,nearPeriod,half),margin);
+  let desired=safe(target);
+  if(Math.abs(ds)<36&&wetlandBlocked(ob.s,desired,half)){
+   for(const blend of [.75,.5,.25,0]){
+    const candidate=safe(base+(target-base)*blend);
+    if(!wetlandBlocked(ob.s,candidate,half)){desired=candidate;break;}
+   }
+  }
+  const old=ob.titleShift||0,delta=clamp((desired-base-old)*Math.min(1,dt*2.4),-.53*dt,.53*dt);
+  const shift=old+delta;ob.x=safe(base+shift);
+  if(Math.abs(ds)<36&&wetlandBlocked(ob.s,ob.x,half))ob.x=desired;
+  ob.titleShift=ob.x-base;
+  const turn=dt>.0001?clamp(-Math.atan2((ob.titleShift-old)/dt,Math.max(.5,ob.speed))*ob.direction,-.25,.25):0;
+  ob.titleTurn=(ob.titleTurn||0)+(turn-(ob.titleTurn||0))*Math.min(1,dt*2.8);passingTurn=ob.titleTurn;
+ }else{ob.titleShift=0;ob.titleTurn=0;ob.titlePassSide=0;}
  ob.p.position.copy(loc(ob.s,ob.x,.135+Math.sin(t*1.17+ob.phase)*.022));
- ob.p.rotation.y=-Math.atan(slope(ob.s))+(ob.customer?ob.customerHeading:(ob.direction<0?PI:0));
+ ob.p.rotation.y=-Math.atan(slope(ob.s))+(ob.customer?ob.customerHeading:(ob.direction<0?PI:0))+passingTurn;
  ob.p.rotation.z=Math.sin(t*1.8+ob.phase)*.018;
  ob.p.rotation.x=Math.sin(t*1.3+ob.phase)*.012;
  if(!ob.p.visible){ob.prevTip=null;return;}
@@ -4091,7 +4121,7 @@ function updateTreeBirdThreats(t,s){
  treeBirds.update(t,s,birdThreats);kingfishers.update(t,s);
 }
 let s=0,offset=0,speed=0,lateral=0,score=0,trip=0,missed=0,lateStops=0,aboard=false,paused=false,ended=false,last=performance.now(),t=0,near=null;
-let titleMode=true, nextTitlePlan=0, titlePlan={targetSpeed:1.85,steer:0,targetOffset:0};
+let titleMode=true, titlePlan=titleCruise();
 const keys=new Set();
 function notify(msg){if(titleMode)return;$('toast').textContent=msg;$('toast').style.opacity=1;clearTimeout(notify.timer);notify.timer=setTimeout(()=>$('toast').style.opacity=0,2400)}
 function updateTask(){
@@ -4106,7 +4136,7 @@ function doInteract(){if(titleMode||paused||!near)return;if(near.index!==targetI
  else{riverSound.dock(true);score+=30;aboard=true;lateStops=0;notify('乘客登船 +30')}
  updateTask();
 }
-function reset(announce=true){s=0;near=null;lastPlantTick=lastFishTick=lastAudioTick=lastHudTick=lanternLast=-100;nextTitlePlan=0;titlePlan={targetSpeed:1.85,steer:0,targetOffset:0};offset=0;speed=0;lateral=0;score=0;trip=0;missed=0;lateStops=0;aboard=false;ended=false;paused=false;riverSound.pause(false);keys.clear();dockPeople.forEach(p=>p.visible=true);traffic.forEach(o=>{o.hit=false;o.s=o.initial;o.speed=o.cruise;if(o.customer){const q=marketCustomerMotion(o,t,half);o.s=q.s;o.customerX=q.x;o.customerHeading=q.heading;o.speed=q.speed;}poseTraffic(o,t)});trail.length=0;strokePhase=0;lastOarWet=false;lastBlade=null;wetUntil=lastDrip=-100;lastWetFraction=film=dripVolume=scullEngagement=0;Object.keys(paddleStats).forEach(k=>paddleStats[k]=k==='sculling'?true:0);splashCount=dripCount=dropImpacts=0;splashData.forEach(d=>d.active=false);sheets.forEach(sh=>sh.t=-100);camInit=false;fluid.reset(0,0);bankSpray.reset();drizzle.reset();waveEffects.forEach(w=>{w.birth=-100;w.strength=0});leafEffects.forEach(w=>{w.birth=-100;w.strength=0});dripEffects.forEach(w=>{w.birth=-100;w.strength=0});leafCursor=dripCursor=leafImpacts=0;settledCursor=settledCount=0;settled.forEach(q=>q.active=false);fallingData.forEach(d=>d.active=false);lastLeafUpdate=null;lastLeafQuery=-100;globalLeafCredit=0;globalLeafThreshold=1;windGust.value=0;treeLeafClocks.clear();leafSpeciesDrops.fill(0);updateTask();$('pause').style.display='none';$('prompt').style.display='none';$('toast').style.opacity='0';if(announce)notify('重新試航')}
+function reset(announce=true){s=0;near=null;lastPlantTick=lastFishTick=lastAudioTick=lastHudTick=lanternLast=-100;titlePlan=titleCruise();offset=0;speed=0;lateral=0;score=0;trip=0;missed=0;lateStops=0;aboard=false;ended=false;paused=false;riverSound.pause(false);keys.clear();dockPeople.forEach(p=>p.visible=true);traffic.forEach(o=>{o.hit=false;o.s=o.initial;o.speed=o.cruise;if(o.customer){const q=marketCustomerMotion(o,t,half);o.s=q.s;o.customerX=q.x;o.customerHeading=q.heading;o.speed=q.speed;}poseTraffic(o,t)});trail.length=0;strokePhase=0;lastOarWet=false;lastBlade=null;wetUntil=lastDrip=-100;lastWetFraction=film=dripVolume=scullEngagement=0;Object.keys(paddleStats).forEach(k=>paddleStats[k]=k==='sculling'?true:0);splashCount=dripCount=dropImpacts=0;splashData.forEach(d=>d.active=false);sheets.forEach(sh=>sh.t=-100);camInit=false;fluid.reset(0,0);bankSpray.reset();drizzle.reset();waveEffects.forEach(w=>{w.birth=-100;w.strength=0});leafEffects.forEach(w=>{w.birth=-100;w.strength=0});dripEffects.forEach(w=>{w.birth=-100;w.strength=0});leafCursor=dripCursor=leafImpacts=0;settledCursor=settledCount=0;settled.forEach(q=>q.active=false);fallingData.forEach(d=>d.active=false);lastLeafUpdate=null;lastLeafQuery=-100;globalLeafCredit=0;globalLeafThreshold=1;windGust.value=0;treeLeafClocks.clear();leafSpeciesDrops.fill(0);updateTask();$('pause').style.display='none';$('prompt').style.display='none';$('toast').style.opacity='0';if(announce)notify('重新試航')}
 function setPause(p){if(titleMode)return;paused=p;riverSound.pause(p);keys.clear();$('pause').style.display=p?'grid':'none'}
 $('pauseBtn').onclick=()=>setPause(!paused);$('resume').onclick=()=>setPause(false);$('reset').onclick=()=>reset();$('interact').onclick=doInteract;
 function startGame(){if(!titleMode)return;riverSound.start();titleMode=false;reset(false);document.body.classList.remove('title-mode');$('titleScreen').hidden=true;renderer.domElement.focus?.();}
@@ -4167,36 +4197,33 @@ function frame(now){requestAnimationFrame(frame);const raw=now-last,dt=Math.max(
 
  if(!paused){
  t+=dt;
- if(titleMode&&t>=nextTitlePlan){
-  const safe=(ss,x)=>cityGateSafeOffset(ss,dockSafeOffset(ss,zigzagSafeOffset(ss,clamp(x,-half(ss)+1.55,half(ss)-1.55)),docks,nearPeriod,half));
-  titlePlan=titleCruise({s,offset,speed,traffic,half,center,nearPeriod,safe,blocked:(ss,x)=>wetlandBlocked(ss,x,half)});
-  nextTitlePlan=t+.24;
- }
  const forward=titleMode?titlePlan.targetSpeed>.12:has('ArrowUp','w','W'),back=!titleMode&&has('ArrowDown','s','S'),left=has('ArrowLeft','a','A'),right=has('ArrowRight','d','D');
  strokeActive=forward||back;if(strokeActive)strokePhase=(strokePhase+dt/(forward?2.8:3.25))%1;
  const drive=scullThrust(strokePhase);
  const thrust=strokeActive?(forward?1:-1)*drive*(forward?2.0:1.20):0;
  if(titleMode){
-  // Visible sculling still animates, but the demonstration has a gentle
-  // governor and can coast or wait for passing traffic.
-  const aim=titlePlan.targetSpeed;speed=clamp(speed+((aim-speed)*1.52+(aim>.1?(drive-.6)*.24:0))*dt,0,2.05);
- }else{speed=clamp(speed+(thrust-.70*speed)*dt,-1.35,3.2);if(!strokeActive&&Math.abs(speed)<.015)speed=0;}
- const steer=titleMode?titlePlan.steer:Number(right)-Number(left);lateral+=(steer*2.25-lateral)*Math.min(1,dt*2.75);
- const previousS=s,previousOffset=offset;s+=speed*dt;
- offset=clamp(offset+lateral*dt,-half(s)+1.0,half(s)-1.0);offset=zigzagSafeOffset(s,offset);offset=dockSafeOffset(s,offset,docks,nearPeriod,half);offset=cityGateSafeOffset(s,offset);
- if(wetlandBlocked(s,offset,half)){if(!wetlandBlocked(s,previousOffset,half)){offset=previousOffset;lateral=0;}else if(!wetlandBlocked(previousS,offset,half)){s=previousS;speed=0;}else{s=previousS;offset=previousOffset;speed=0;lateral=0;}}
+  // Follow the route centreline directly, including around the ring seam.
+  // The scenic vessel ignores all gameplay collision and docking checks.
+  ({s,speed,offset,lateral}=advanceTitleCruise(s,speed,dt));
+ }else{
+  speed=clamp(speed+(thrust-.70*speed)*dt,-1.35,3.2);if(!strokeActive&&Math.abs(speed)<.015)speed=0;
+  const steer=Number(right)-Number(left);lateral+=(steer*2.25-lateral)*Math.min(1,dt*2.75);
+  const previousS=s,previousOffset=offset;s+=speed*dt;
+  offset=clamp(offset+lateral*dt,-half(s)+1.0,half(s)-1.0);offset=zigzagSafeOffset(s,offset);offset=dockSafeOffset(s,offset,docks,nearPeriod,half);offset=cityGateSafeOffset(s,offset);
+  if(wetlandBlocked(s,offset,half)){if(!wetlandBlocked(s,previousOffset,half)){offset=previousOffset;lateral=0;}else if(!wetlandBlocked(previousS,offset,half)){s=previousS;speed=0;}else{s=previousS;offset=previousOffset;speed=0;lateral=0;}}
+ }
  boat.position.copy(loc(s,offset,.13+Math.sin(t*1.7)*.023));boat.rotation.y=-Math.atan(slope(s))-lateral*.13;boat.rotation.z=-lateral*.022+Math.sin(t*1.9)*.018;boat.rotation.x=Math.sin(t*1.35)*.017;
  rower.rotation.z=Math.sin(strokePhase*TAU)*.020*(strokeActive?1:0);boat.updateMatrixWorld(true);rowPose(strokePhase,strokeActive,back,dt);
  updateSplash(t);
  const trafficTargets=trafficSpeedTargets(traffic,t,ROUTE_LENGTH);
  for(let index=0;index<traffic.length;index++){const ob=traffic[index];
   if(ob.customer){const q=marketCustomerMotion(ob,t,half);ob.s=nearPeriod(q.s,s);ob.customerX=q.x;ob.customerHeading=q.heading;ob.speed=q.speed;ob.direction=q.heading<PI*.5?1:-1;}else{ob.speed+=(trafficTargets[index]-ob.speed)*Math.min(1,dt*1.25);ob.s=nearPeriod(ob.moored?ob.initial:ob.s+ob.direction*ob.speed*dt,s);}
-  streamVisible(ob.p,ob.s>s-35&&ob.s<s+145);poseTraffic(ob,t,s);
+  streamVisible(ob.p,ob.s>s-35&&ob.s<s+145);poseTraffic(ob,t,s,titleMode,dt);
+  if(titleMode)continue; // NPCs remain animated but cannot affect the scenic route.
   const ds=s-ob.s,dx=(center(s)+offset)-(center(ob.s)+ob.x);
   const collisionRadius=(4.3+ob.length)*.43,collisionWidth=(1.65+ob.width)*.47;
   const contact=sqrJS(ds/collisionRadius)+sqrJS(dx/collisionWidth);
-  if(titleMode&&contact<1){speed*=Math.max(.0,1-dt*6);nextTitlePlan=0;if(!ob.hit){ob.hit=true;offset=cityGateSafeOffset(s,clamp(offset+(dx>=0?1:-1)*.35,-half(s)+1.15,half(s)-1.15));}}
-  else if(contact<1&&!ob.hit){ob.hit=true;speed*=.35;offset=cityGateSafeOffset(s,clamp(offset+(dx>=0?1:-1)*.30,-half(s)+1.15,half(s)-1.15));score=Math.max(0,score-10);riverSound.bump();notify(ob.moored?'請避開靠岸船隻 −10':'請與來船保持距離 −10');updateTask()}
+  if(contact<1&&!ob.hit){ob.hit=true;speed*=.35;offset=cityGateSafeOffset(s,clamp(offset+(dx>=0?1:-1)*.30,-half(s)+1.15,half(s)-1.15));score=Math.max(0,score-10);riverSound.bump();notify(ob.moored?'請避開靠岸船隻 −10':'請與來船保持距離 −10');updateTask()}
   if(contact>3.6)ob.hit=false;
  }
  const progress=titleMode?{skipped:[]}:advanceMissed(s,dockAt,trip,aboard,lateStops,missed);

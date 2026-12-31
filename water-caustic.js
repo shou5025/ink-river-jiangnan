@@ -18,8 +18,8 @@ export function causticFoldAtlas(size=256,cells=6){
   // Exact distance to the perpendicular bisector of two nearest sites.
   // The soft shoulder broadens the narrow white fold into a natural glow.
   const d=(b-a)/Math.max(.15,2*Math.hypot(ax-bx,ay-by));
-  const width=.028+.085*smooth(.15,.85,.5+.35*Math.sin(k*(u*2-v)+.85*Math.sin(k*v*2))+.15*Math.sin(k*(3*u+2*v)));
-  const core=1-smooth(.014,width+.025,d),halo=(1-smooth(width*.70,width*2.7+.025,d))*.55;
+  const width=.038+.100*smooth(.15,.85,.5+.35*Math.sin(k*(u*2-v)+.85*Math.sin(k*v*2))+.15*Math.sin(k*(3*u+2*v)));
+  const core=1-smooth(.018,width+.024,d),halo=(1-smooth(width*.78,width*2.45+.025,d))*.50;
   const modulation=.52+.29*Math.sin(k*(u+v*2)+.9*Math.sin(k*u*3))+.19*Math.sin(k*(3*u-2*v)+1.65);
   const local=.19+.81*smooth(.12,.76,modulation);
   const lum=Math.min(1,(core*.83+halo*.44)*local);
@@ -80,7 +80,8 @@ vec3 reflectedRiverLightStyled(vec3 p,vec3 normalView,vec3 sunDir,mat4 lightMatr
  bounceWaves(source,n,H,h);source.y=h+.055;
  vec3 toReceiver=normalize(p-source);ray=reflect(-L,n);
  if(ray.y<.055)return vec3(0.);
- float directional=smoothstep(.63,.96,dot(ray,toReceiver));
+ float alignment=dot(ray,toReceiver);
+ float directional=mix(smoothstep(.63,.96,alignment),smoothstep(.39,.87,alignment),stoneReceiver);
  vec3 incidentView=normalize(mat3(viewMatrix)*(-toReceiver));
  float cosine=max(0.,dot(normalView,incidentView));
  if(cosine<.001||directional<.001)return vec3(0.);
@@ -101,17 +102,23 @@ vec3 reflectedRiverLightStyled(vec3 p,vec3 normalView,vec3 sunDir,mat4 lightMatr
   vec2 logical=bounceLogical(source.xz);
   vec2 advection=vec2(.028,-.042)*bounceClock;
   vec2 warp=vec2(.055*sin(logical.y*.67-bounceClock*.51),.068*sin(logical.x*.92+logical.y*.29+bounceClock*.42));
-  vec2 uv=logical*vec2(.205,.172)+advection+warp+n.xz*.24;
+  vec2 uv=logical*vec2(.137,.119)+advection+warp+n.xz*.20;
   vec2 fold=texture2D(bounceFoldAtlas,uv).rg;
   // Tight irregular cores and softer adjacent halation; leave the dark
   // interstices and natural stone texture, instead of a solid bright area.
-  float filament=fold.r,softRidge=fold.g;
-  pattern=.19+.33*focus+(5.75+1.1*focus)*filament+1.15*softRidge;
+  float filament=smoothstep(.065,.70,fold.r),softRidge=fold.g;
+  // More legible interwoven core ridges across a bridge face; the
+  // dim gaps keep stone colour and texture instead of a blanket glow.
+  pattern=.12+.18*focus+(9.4+1.6*focus)*filament+.92*softRidge;
  }
  float fresnel=.02+.98*pow(1.-clamp(dot(L,n),.04,1.),5.);
  float fade=smoothstep(.055,.20,p.y)*(1.-smoothstep(3.7,6.6,p.y))*exp(-p.y*.16);
- float energy=sun*water*cosine*directional*fade*min(.28,fresnel)*4.35*pattern;
- return mix(vec3(1.,.87,.62),vec3(1.,.96,.84),stoneReceiver)*min(mix(1.05,1.62,stoneReceiver),energy);
+ // A resolved water patch contains a distribution of microfacet angles;
+ // even the shallow average wave receives some grazing reflected light.
+ float reflected=mix(min(.28,fresnel),min(.28,max(.062,fresnel)),stoneReceiver);
+ float receiving=mix(cosine,pow(cosine,.72),stoneReceiver);
+ float energy=sun*water*receiving*directional*fade*reflected*4.35*pattern;
+ return mix(vec3(1.,.87,.62),vec3(1.,.96,.84),stoneReceiver)*min(mix(1.05,2.10,stoneReceiver),energy);
 }
 vec3 reflectedRiverLight(vec3 p,vec3 normalView,vec3 sunDir,mat4 lightMatrix,sampler2D shadowMap,vec2 shadowSize){
  return reflectedRiverLightStyled(p,normalView,sunDir,lightMatrix,shadowMap,shadowSize,0.);
