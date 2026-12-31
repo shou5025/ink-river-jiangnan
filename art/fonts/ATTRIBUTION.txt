@@ -1,0 +1,11 @@
+Lantern calligraphy: LXGW WenKai TC Bold, subset for the dock names.
+Copyright 2024 The LXGW WenKai Project Authors.
+Source: https://github.com/google/fonts/tree/main/ofl/lxgwwenkaitc
+License: SIL Open Font License 1.1 (OFL.txt).
+Lantern brush artwork in V43: Bakudai (莫大毛筆), derived from calligrapher
+Aoyagi Kouzan's brush lettering by MAX.
+https://github.com/max32002/bakudaifont
+SIL Open Font License 1.1 (Bakudai-OFL.txt); rasterized dock lettering.
+V73: Bakudai 1.48 Regular from https://cdn.jsdelivr.net/gh/max32002/bakudaifont@1.48/webfont/Bakudai-Regular.woff2 ; all 58 unique Traditional Chinese dock-name glyphs rasterized consistently.
+
+V0.99.26: The engraved 煙雨江城 stone tablet uses four glyphs rasterized from the same SIL OFL Bakudai 1.48 brush typeface.

@@ -1,0 +1,283 @@
+import * as THREE from 'three';
+import {sunVisibilityGLSL,riverMaskGLSL,dawnZoneGLSL} from './sun-visibility.js?v=9943';
+// Depth-aware single-scattering approximation. The lit air is integrated along the actual
+// camera ray up to the first opaque surface; no textured "light cones" or floating shadow cards.
+export function createMorning(renderer,sun,cinematic=false){
+ // Stable default allocates no HDR framebuffer or screen-space filters.
+ if(!cinematic)return {render:(scene,camera)=>renderer.render(scene,camera),resize:()=>{},scattering:{uniforms:{reachGain:{value:1}}},composite:{uniforms:{marshClarity:{value:0}}},stats:{depthAware:false,cinematicOptional:true,hdr:false,bloom:false,physicalFog:true,contactAO:false,foregroundMist:false,stableDirectRendering:true}};
+
+ const hdr=!!renderer.extensions?.has?.('EXT_color_buffer_float');
+ const type=hdr?THREE.HalfFloatType:THREE.UnsignedByteType;
+ const target=new THREE.WebGLRenderTarget(2,2,{type,depthBuffer:true,stencilBuffer:false});
+ target.depthTexture=new THREE.DepthTexture(2,2,THREE.UnsignedIntType);target.depthTexture.minFilter=target.depthTexture.magFilter=THREE.NearestFilter;
+ target.texture.colorSpace=THREE.LinearSRGBColorSpace;target.texture.minFilter=target.texture.magFilter=THREE.LinearFilter;
+ const scatter=new THREE.WebGLRenderTarget(2,2,{type,depthBuffer:false,stencilBuffer:false});scatter.texture.minFilter=scatter.texture.magFilter=THREE.LinearFilter;const bloomA=new THREE.WebGLRenderTarget(2,2,{type,depthBuffer:false}),bloomB=new THREE.WebGLRenderTarget(2,2,{type,depthBuffer:false});const brightSeed=new THREE.WebGLRenderTarget(2,2,{type,depthBuffer:false});for(const q of [bloomA,bloomB,brightSeed])q.texture.minFilter=q.texture.magFilter=THREE.LinearFilter;
+ const invProj=new THREE.Matrix4(),cameraWorld=new THREE.Matrix4(),eye=new THREE.Vector3(),lightDir=new THREE.Vector3(),shadowMatrix=new THREE.Matrix4();
+ const quadVS='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
+ const scattering=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,toneMapped:false,
+  uniforms:{depthTex:{value:target.depthTexture},shadowTex:{value:null},shadowReady:{value:0},reachGain:{value:1},invProj:{value:invProj},cameraWorld:{value:cameraWorld},eye:{value:eye},sunDir:{value:lightDir},sunTint:{value:sun.color},sunPower:{value:sun.intensity},shadowMatrix:{value:shadowMatrix},clock:{value:0},airWind:{value:0},shadowTexel:{value:1/2048}},
+  vertexShader:quadVS,
+  fragmentShader:`
+  varying vec2 vUv;
+  uniform sampler2D depthTex,shadowTex;uniform float shadowReady,clock,airWind,shadowTexel,reachGain,sunPower;
+  uniform mat4 invProj,cameraWorld,shadowMatrix;uniform vec3 eye,sunDir,sunTint;
+  float rnd(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+${sunVisibilityGLSL}
+${dawnZoneGLSL}
+  float readShadow(vec3 p){
+   if(shadowReady<.5)return 0.;
+   vec2 v=solarVisibility(shadowTex,shadowMatrix*vec4(p,1.),shadowTexel);
+   return v.x*v.y;
+  }
+  float mistDensity(vec3 p){
+   // Irregular volumes of air, not painted screen-space stripes. Light
+   // mist drifts with the same wind displacement as the river surface wisps.
+   vec3 q=p+vec3(-airWind*.25,0.,airWind*.78);
+   float broad=.53+.23*sin(q.x*.56+q.z*.31+sin(q.y*.79))+.15*sin(q.z*.73-q.x*.24+q.y*.61);
+   float detail=.52+.27*sin(q.x*1.38+q.z*.96-q.y*1.17)+.15*sin(q.z*2.1+q.x*.97+q.y*1.51);
+   float pockets=smoothstep(.24,.78,broad*.74+detail*.26);
+   float h=(p.y-1.55)/3.00;float low=exp(-h*h);
+   float high=1.-smoothstep(7.5,13.,p.y);
+   return (.003+.022*low)*(.27+.73*pockets)*high;
+  }
+  // Project a reflected ray back onto the true navigable water region.
+  // No light is bounced from a bank, building or imaginary infinite plane.
+${riverMaskGLSL}
+  float scatteringPhase(float mu){
+   // Henyey–Greenstein forward scattering, bounded at the unresolved
+   // solar disc. The small isotropic term includes diffuse sky light.
+   float g=.52;
+   return clamp(.20+.68*(1.-g*g)/pow(max(.10,1.+g*g-2.*g*mu),1.5),.32,2.55);
+  }
+  void main(){
+   float depth=texture2D(depthTex,vUv).r;
+   vec4 clip=vec4(vUv*2.-1.,depth*2.-1.,1.);
+   vec4 view=invProj*clip;view/=view.w;
+   vec3 surface=(cameraWorld*vec4(view.xyz,1.)).xyz,delta=surface-eye,ray=normalize(delta);
+   float dist=min(64.,length(delta)),stepLen=dist/30.;
+   float phase=scatteringPhase(dot(ray,sunDir));
+   vec3 bounceDir=reflect(-sunDir,vec3(0.,1.,0.));
+   float reflectance=.02+.98*pow(1.-clamp(sunDir.y,0.,1.),5.);
+   float bouncePhase=scatteringPhase(dot(ray,-bounceDir));
+   float direct=0.,reflected=0.,trans=1.;
+   for(int j=0;j<30;j++){
+    float distance=(float(j)+.5)*stepLen;vec3 p=eye+ray*distance;
+    float density=mistDensity(p),localRange=smoothstep(.4,2.2,distance)*(1.-smoothstep(42.,64.,distance));
+    float sunlit=readShadow(p)*dawnSunDisc(p);
+    // Beer–Lambert transmittance and actual sunlight occlusion: no
+    // additive lighting in the shadowed volumes between the sunbeams.
+    float extinction=1.-exp(-density*stepLen);
+    direct+=trans*extinction*sunlit*phase*localRange;
+    // A weak, Fresnel-limited reflection illuminates the underside of
+    // low mist only where its source on the water receives sunlight.
+    if(p.y>.035&&p.y<2.65&&mod(float(j),2.)<.5){
+     vec3 source=p-bounceDir*(p.y/max(.08,bounceDir.y));source.y=.07;
+     float canal=solarRiverMask(source);
+     if(canal>.01){
+      float bounced=readShadow(source)*dawnSunDisc(source)*canal*reflectance*exp(-p.y*.83);
+      reflected+=trans*extinction*bounced*bouncePhase*localRange*1.65;
+     }
+    }
+    trans*=exp(-density*stepLen*.94);
+   }
+   // Alpha stores depth, so the volume cannot bleed over near objects.
+   vec3 tint=mix(sunTint,vec3(1.),.16);
+   float brightness=clamp(sunPower/2.52,0.,1.30)*reachGain;
+   gl_FragColor=vec4(tint*min((direct*.88+reflected)*brightness,.33),dist/64.);
+  }`});
+ const bright=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,toneMapped:false,uniforms:{source:{value:target.texture},texel:{value:new THREE.Vector2(1,1)},hdr:{value:hdr?1:0}},vertexShader:quadVS,fragmentShader:`varying vec2 vUv;uniform sampler2D source;uniform vec2 texel;uniform float hdr;
+ vec3 extract(vec3 c){float peak=max(max(c.r,c.g),c.b),threshold=mix(.80,.97,hdr);float weight=smoothstep(threshold,threshold+.32,peak);return min(c,vec3(3.))*weight*min(1.,max(0.,peak-threshold+.15));}
+ void main(){
+ // Extract individual luminous pixels BEFORE downsampling. Otherwise small
+ // glitter cores average with green water and disappear below threshold.
+ vec3 c=extract(texture2D(source,vUv).rgb)*.28;
+ c+=extract(texture2D(source,vUv+texel*vec2(-1.,-1.)).rgb)*.18;
+ c+=extract(texture2D(source,vUv+texel*vec2(1.,-1.)).rgb)*.18;
+ c+=extract(texture2D(source,vUv+texel*vec2(-1.,1.)).rgb)*.18;
+ c+=extract(texture2D(source,vUv+texel*vec2(1.,1.)).rgb)*.18;
+ // Water writes a hint only for its sparse, directly lit glints.
+ float spark=1.-texture2D(source,vUv).a;
+ spark=max(spark,1.-texture2D(source,vUv+texel*vec2(-1.,-1.)).a);
+ spark=max(spark,1.-texture2D(source,vUv+texel*vec2(1.,-1.)).a);
+ spark=max(spark,1.-texture2D(source,vUv+texel*vec2(-1.,1.)).a);
+ spark=max(spark,1.-texture2D(source,vUv+texel*vec2(1.,1.)).a);
+ gl_FragColor=vec4(c,smoothstep(.05,.95,spark));}`});
+ const blur=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,toneMapped:false,uniforms:{source:{value:null},direction:{value:new THREE.Vector2()}},vertexShader:quadVS,fragmentShader:`varying vec2 vUv;uniform sampler2D source;uniform vec2 direction;
+ void main(){vec3 c=texture2D(source,vUv).rgb*.204164;for(int i=1;i<=5;i++){float n=float(i);float w=exp(-.115*n*n)*.119;c+=(texture2D(source,vUv+direction*n).rgb+texture2D(source,vUv-direction*n).rgb)*w;}gl_FragColor=vec4(c,1.);}`});
+ const composite=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,toneMapped:true,
+  uniforms:{sceneTex:{value:target.texture},depthTex:{value:target.depthTexture},invProj:{value:invProj},cameraWorld:{value:cameraWorld},clock:{value:0},riverWind:{value:0},mistCenter:{value:new THREE.Vector3()},mistRadius:{value:new THREE.Vector3(4.3,2.5,4.3)},mistActive:{value:0},lightTex:{value:scatter.texture},bloomTex:{value:bloomA.texture},glintTex:{value:brightSeed.texture},lightPixel:{value:new THREE.Vector2(1,1)},scenePixel:{value:new THREE.Vector2(1,1)},hdr:{value:hdr?1:0},marshClarity:{value:0},postStrength:{value:1}},
+  vertexShader:quadVS,
+  fragmentShader:`
+  varying vec2 vUv;uniform sampler2D sceneTex,lightTex,bloomTex,depthTex,glintTex;uniform mat4 invProj,cameraWorld;uniform float clock,riverWind,mistActive,marshClarity;uniform vec3 mistCenter,mistRadius;uniform vec2 lightPixel,scenePixel;uniform float hdr,postStrength;
+  vec3 viewAt(vec2 uv){float d=texture2D(depthTex,clamp(uv,vec2(.001),vec2(.999))).r;vec4 p=invProj*vec4(uv*2.-1.,d*2.-1.,1.);return p.xyz/p.w;}
+  // Subtle depth-based contact occlusion at actual junctions (shoes/deck,
+  // beams/walls, steps/ground). No fake projected planes in air.
+  float contactAO(vec2 uv){
+   vec3 p=viewAt(uv);float depth=-p.z;if(depth>40.||depth<.12)return 0.;
+   vec3 dx=dFdx(p),dy=dFdy(p);vec3 crossN=cross(dx,dy);float normalLen=length(crossN);if(normalLen<.000001)return 0.;vec3 n=crossN/normalLen;if(dot(n,-p)<0.)n=-n;
+   float fade=1.-smoothstep(26.,40.,depth),radius=.43,screenR=clamp(.38/depth,.003,.065);
+   float ao=0.;for(int i=0;i<8;i++){float a=float(i)*2.39996323,r=(.48+.50*float(i)/7.)*screenR;vec2 aspect=vec2(scenePixel.x/scenePixel.y,1.);
+    vec3 q=viewAt(uv+vec2(cos(a),sin(a))*r*aspect),delta=q-p;float len=length(delta);float valid=(1.-smoothstep(.10,radius,len))*smoothstep(.008,.036,len);
+    float facing=max(0.,dot(n,delta/max(.005,len))-.10);ao+=facing*valid;
+   }return clamp(ao*.52,0.,.80)*fade;
+  }
+  vec3 sampleLight(vec2 uv,float distance){
+   // Bilateral upsample: mist in the background cannot bleed onto a
+   // foreground hull, person, eave or bridge edge.
+   vec3 total=vec3(0.);float weight=0.;
+   for(int i=0;i<5;i++){
+    vec2 offset=i==0?vec2(0.):i==1?vec2(1.,0.):i==2?vec2(-1.,0.):i==3?vec2(0.,1.):vec2(0.,-1.);
+    vec4 q=texture2D(lightTex,uv+offset*lightPixel);
+    float w=(i==0?.42:.145)*exp(-abs(q.a-distance)*72.);
+    total+=q.rgb*w;weight+=w;
+   }
+   return total/max(.001,weight);
+  }
+  vec3 glow(vec2 pos){vec3 v=texture2D(sceneTex,pos).rgb;return max(v-vec3(mix(.88,1.,hdr)),vec3(0.));}
+  // Only redistribute bright light, not the underlying scene colour.
+  // A small full-resolution diffusion kernel joins speckled fibres and
+  // leaf tips while the wide bloom retains a gentle optical halo.
+  vec3 lightExcess(vec2 uv){
+   vec3 c=texture2D(sceneTex,clamp(uv,vec2(.001),vec2(.999))).rgb;
+   float peak=max(c.r,max(c.g,c.b));
+   return max(c-vec3(.48),vec3(0.))*smoothstep(.54,.88,peak);
+  }
+  vec3 softLocalHighlight(vec2 uv){
+   vec3 center=lightExcess(uv),g=center*.32;
+   for(int j=0;j<8;j++){
+    float angle=float(j)*.78539816;
+    vec2 offset=vec2(cos(angle),sin(angle))*scenePixel*1.85;
+    g+=lightExcess(uv+offset)*.085;
+   }
+   return .68*(g-center)+.18*g;
+  }
+  float oldTownMist(vec3 p){
+   float at=mod(atan(-p.z,p.x+318.3098861838)*318.3098861838,2000.);
+   return max(1.-smoothstep(145.,215.,at),smoothstep(1930.,1990.,at));
+  }
+  float riverVapor(vec3 p){
+   float rs=atan(-p.z,p.x+318.3098861838)*318.3098861838,rx=length(vec2(p.x+318.3098861838,p.z))-318.3098861838,b=rs*.02513274123;
+   float mid=6.8*sin(b)+2.*sin(2.*b),at=mod(rs,2000.);
+   float a=smoothstep(250.,265.,at)*(1.-smoothstep(308.,340.,at)),b0=smoothstep(860.,885.,at)*(1.-smoothstep(1005.,1065.,at)),c0=smoothstep(1580.,1630.,at)*(1.-smoothstep(1820.,1915.,at));
+   if(a>0.)mid=mix(mid,(318.3098861838+3.2)/cos((at-280.)/318.3098861838)-318.3098861838,a);
+   if(b0>0.)mid=mix(mid,(318.3098861838+3.2)/cos((at-945.)/318.3098861838)-318.3098861838,b0);
+   if(c0>0.)mid=mix(mid,(318.3098861838+3.2)/cos((at-1725.)/318.3098861838)-318.3098861838,c0);
+   float marsh=smoothstep(1540.,1600.,at)*(1.-smoothstep(1905.,1970.,at));
+   float hw=5.4+.95*sin(b+1.)+.35*sin(3.*b)+15.1*smoothstep(820.,880.,at)*(1.-smoothstep(1040.,1110.,at))+19.2*marsh;
+   float canal=1.-smoothstep(hw-.55,hw+.12,abs(rx-mid));
+   float u=rx-mid-riverWind*.18,v=rs-riverWind;
+   float waves=.54+.23*sin(v*.61+u*.86)+.17*sin(v*1.12-u*.53)+.08*sin(v*2.2+u*2.7);
+   float wisps=smoothstep(.32,.77,waves);
+   return canal*wisps*exp(-max(0.,p.y)*mix(2.8,1.82,oldTownMist(p)));
+  }
+  // One neutral mist volume along the actual ray. Do not apply a
+  // separate veil based on the height/material of the destination.
+  // All density transitions (including the river surface) are smooth.
+  float ambientRiverMist(vec3 dst){
+   vec3 eye=cameraWorld[3].xyz,delta=dst-eye;
+   float total=length(delta);if(total<.025)return 0.;
+   float run=min(total,32.);vec3 dir=delta/total;
+   float tau=0.;
+   for(int j=0;j<12;j++){
+    float t=(float(j)+.5)/12.;vec3 p=eye+dir*(run*t);
+    float town=oldTownMist(p);
+    float y=(p.y-1.55)/2.7;
+    float h=exp(-y*y)*(1.-smoothstep(4.8,7.1,p.y));
+    float drifting=.58+.25*sin(p.x*.43+p.z*.36-riverWind*.24)+.15*sin(p.z*.77+p.y*.82+riverWind*.10);
+    float w=.26+.74*smoothstep(.22,.78,drifting);
+    float low=riverVapor(p)*(1.-smoothstep(.12,1.32,p.y));
+    float distanceFade=1.-smoothstep(19.,32.,run*t);
+    tau+=(town*h*w*.037+low*.079)*distanceFade*run/12.;
+   }
+   return .31*(1.-exp(-tau/.31));
+  }
+  // A camera ray intersecting an actual local fog volume receives fog
+  // only over its path through the moving ellipsoid, capped by scene depth.
+  float crossingFog(vec3 dst){
+   if(mistActive<.001)return 0.;
+   vec3 eye=cameraWorld[3].xyz,d=dst-eye;
+   vec3 o=(eye-mistCenter)/mistRadius,v=d/mistRadius;
+   float A=dot(v,v),B=dot(o,v),C=dot(o,o)-1.,disc=B*B-A*C;
+   if(A<.000001||disc<=0.)return 0.;
+   float rt=sqrt(disc),lo=max(0.,(-B-rt)/A),hi=min(1.,(-B+rt)/A);
+   if(hi<=lo)return 0.;
+   float optical=0.;
+   for(int j=0;j<4;j++){
+    float u=mix(lo,hi,(float(j)+.5)/4.);vec3 p=o+v*u,wp=eye+d*u;
+    float envelope=pow(max(0.,1.-dot(p,p)),.76);
+    float w=.65+.20*sin(wp.x*1.33+wp.z*.68-riverWind*.48)+.12*sin(wp.z*1.89-wp.y*1.52+riverWind*.36);
+    optical+=envelope*w;
+   }
+   float tau=length(d)*(hi-lo)*optical*.026;
+   return .23*(1.-exp(-tau/.23))*mistActive;
+  }
+  // Tiny lens diffraction arms on the few genuine golden peaks, not
+  // sprites over the water. Existing wide bloom supplies the soft halo.
+  float goldenGlare(vec2 uv){
+   float x=0.,y=0.;
+   for(int i=1;i<=5;i++){
+    float k=float(i),w=exp(-.47*k);
+    vec2 dx=vec2(scenePixel.x*k*3.0,0.),dy=vec2(0.,scenePixel.y*k*2.4);
+    x+=(texture2D(glintTex,uv+dx).a+texture2D(glintTex,uv-dx).a)*w;
+    y+=(texture2D(glintTex,uv+dy).a+texture2D(glintTex,uv-dy).a)*w;
+   }
+   return min(1.0,.38*x+.27*y);
+  }
+  void main(){vec3 c=texture2D(sceneTex,vUv).rgb;if(postStrength>.0001){c*=1.-contactAO(vUv)*.38*postStrength;
+   vec3 glowSum=glow(vUv+vec2(scenePixel.x*3.,0.))+glow(vUv-vec2(scenePixel.x*3.,0.))+glow(vUv+vec2(0.,scenePixel.y*3.))+glow(vUv-vec2(0.,scenePixel.y*3.));
+   vec3 rayView=viewAt(vUv);
+   float airHeight=(cameraWorld*vec4(rayView,1.)).y;float visibleShaft=mix(.31,.80,smoothstep(.06,.65,airHeight));
+   c+=(texture2D(bloomTex,vUv).rgb*.68+glowSum*.017)*postStrength;
+   // Depth-aware foreground river mist, stronger close to the water and
+   // with slowly moving density variations. No floating shadow planes.
+   vec3 vp=viewAt(vUv),wp=(cameraWorld*vec4(vp,1.)).xyz;float d=-vp.z;
+   float glowObjects=smoothstep(.28,.60,wp.y)*(1.-smoothstep(44.,85.,d))*(1.-oldTownMist(wp));
+   if(glowObjects>.001)c+=softLocalHighlight(vUv)*glowObjects*postStrength;
+
+   float nearFog=(1.-exp(-d*.082))*(1.-smoothstep(23.,78.,d));
+   float lowMist=exp(-max(0.,wp.y)*.59),vapor=.79+.15*sin(wp.x*.42+wp.z*.29+clock*.20)+.06*sin(wp.z*.77-clock*.17);
+   float density=nearFog*(.035+.11*lowMist)*vapor*(1.+.30*oldTownMist(wp)*lowMist);
+   c=mix(c,vec3(.39,.49,.40),clamp(density*.78*(1.-.69*marshClarity)*postStrength,0.,mix(.10,.13,oldTownMist(wp))));
+   float localFog=ambientRiverMist(wp);
+   float pocketFog=crossingFog(wp);
+   float oldFogZone=oldTownMist(cameraWorld[3].xyz);
+   float opacity=(1.-(1.-localFog)*(1.-pocketFog))*postStrength*(1.-.60*marshClarity);
+   // Leave the boatman and darker wood legible in the morning haze.
+   // Smooth optical compression cannot produce a hard cutoff plane.
+   float merged=.30*(1.-exp(-opacity/.30));
+   c=mix(c,mix(vec3(.54,.61,.56),vec3(.45,.52,.48),oldFogZone),merged);
+   // Direct scattering is already depth-integrated and attenuated; retain
+   // the lit pockets after the neutral ambient veil.
+   c+=sampleLight(vUv,min(64.,length(rayView))/64.)*visibleShaft*postStrength;
+
+   float waterGlareMask=smoothstep(-.24,-.08,airHeight)*(1.-smoothstep(.15,.38,airHeight));
+   if(waterGlareMask>0.)c+=vec3(1.,.69,.25)*goldenGlare(vUv)*.90*postStrength*waterGlareMask;
+   // A gentle depth-aware filmic contrast adjustment. Preserve the mist
+   // and mountain layers, and don't crush black fabric or pale highlights.
+   float luminance=max(0.,dot(c,vec3(.2126,.7152,.0722)));
+   float grade=mix(.94,1.105,smoothstep(.075,.56,luminance));
+   float foreground=1.-smoothstep(35.,135.,d);
+   float contrastAmount=postStrength*(.12+.88*foreground);
+   c*=mix(1.,grade,contrastAmount);
+   if(any(isnan(c))||any(isinf(c)))c=texture2D(sceneTex,vUv).rgb;}gl_FragColor=vec4(clamp(c,vec3(0.),vec3(20.)),1.);
+   #include <tonemapping_fragment>
+   #include <colorspace_fragment>
+  }`});
+ const fxScene=new THREE.Scene(),fxCam=new THREE.OrthographicCamera(-1,1,1,-1,0,2),quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),scattering);quad.frustumCulled=false;fxScene.add(quad);
+ const resize=(w,h)=>{
+  const pixel=Math.min(renderer.getPixelRatio?.()??1,1.35),rw=Math.max(320,Math.floor(w*pixel)),rh=Math.max(240,Math.floor(h*pixel));
+  target.setSize(rw,rh);bloomA.setSize(Math.max(96,Math.round(rw*.23)),Math.max(72,Math.round(rh*.23)));bloomB.setSize(bloomA.width,bloomA.height);brightSeed.setSize(bloomA.width,bloomA.height);bright.uniforms.texel.value.set(1/rw,1/rh);scatter.setSize(Math.max(160,Math.round(rw*.46)),Math.max(120,Math.round(rh*.46)));
+  composite.uniforms.lightPixel.value.set(1/scatter.width,1/scatter.height);composite.uniforms.scenePixel.value.set(1/rw,1/rh);
+ };
+ resize(innerWidth,innerHeight);
+ function render(scene,camera,t,wind=0,mist=null){
+  const previous=renderer.getRenderTarget();renderer.setRenderTarget(target);renderer.render(scene,camera);
+  camera.updateMatrixWorld(true);
+  invProj.copy(camera.projectionMatrixInverse);cameraWorld.copy(camera.matrixWorld);eye.setFromMatrixPosition(camera.matrixWorld);lightDir.copy(sun.position).sub(sun.target.position).normalize();shadowMatrix.copy(sun.shadow.matrix);scattering.uniforms.clock.value=t;scattering.uniforms.sunPower.value=sun.intensity;scattering.uniforms.airWind.value=wind;scattering.uniforms.shadowTexel.value=1/sun.shadow.mapSize.x;composite.uniforms.clock.value=t;composite.uniforms.riverWind.value=wind;composite.uniforms.mistActive.value=mist?.active||0;if(mist){composite.uniforms.mistCenter.value.copy(mist.center);composite.uniforms.mistRadius.value.copy(mist.radius);}
+  if(sun.shadow.map){scattering.uniforms.shadowReady.value=1;scattering.uniforms.shadowTex.value=sun.shadow.map.texture;}
+  quad.material=scattering;renderer.setRenderTarget(scatter);renderer.render(fxScene,fxCam);
+  quad.material=bright;renderer.setRenderTarget(brightSeed);renderer.render(fxScene,fxCam);quad.material=blur;blur.uniforms.source.value=brightSeed.texture;blur.uniforms.direction.value.set(1.6/bloomA.width,0);renderer.setRenderTarget(bloomB);renderer.render(fxScene,fxCam);blur.uniforms.source.value=bloomB.texture;blur.uniforms.direction.value.set(0,1.6/bloomB.height);renderer.setRenderTarget(bloomA);renderer.render(fxScene,fxCam);
+  quad.material=composite;renderer.setRenderTarget(previous);renderer.render(fxScene,fxCam);
+ }
+ return {render,resize,target,scatter,scattering,composite,bright,blur,stats:{cinematicOptional:true,depthAware:true,samples:30,screenScale:.46,depthBilateral:true,shadowedAirWisps:true,hdr,bloom:true,physicalFog:true,contactAO:true,foregroundMist:true}};
+}

@@ -1,0 +1,16 @@
+Chinese Woman in Hanfu — Mint Modeler, CC0 1.0 Universal (mesh and embedded textures).
+https://mint.gg/free-3d-models/chinese-woman-in-hanfu
+Chinese Man in Tang Suit — Mint Modeler, CC0 1.0 Universal (mesh and embedded textures).
+https://mint.gg/free-3d-models/chinese-man-in-tang-suit
+Both source GLBs are static figures, not rigged. Adaptations for this game are original work.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+man-head.glb: cropped and recentered from Chinese Man in Tang Suit, local adaptation of CC0 mesh and textures.
+V4: hanfu-rigged.glb — 14-joint skinning based on Chinese Woman in Hanfu, with original 19,204-triangle textured mesh retained. hanfu-seated.glb and tang-seated.glb are locally posed and deformed using their CC0 source models. No proprietary assets or animation clips were used.
+V5: tang-rigged.glb retains the original full Chinese Man in Tang Suit mesh and textures (CC0), with custom skeletal weights and runtime paddle alignment.
+
+V9: CC0 human meshes and skeletons retained; original 3D wide woven hats, head wraps, crossover lapels, sashes, cuffs and short straw shoulder capes added in the game. The visual reference collection is https://www.3d66.com/collection-su/yumin.html; no 3D66 model or texture file has been downloaded or distributed.
+
+V10 hanfu-worker.glb: original CC0 Hanfu mesh locally adapted to narrower working sleeves, preserving detailed face, hands, UVs and 14-joint skeletal animation. Original standing/passenger Hanfu assets remain unchanged.
+
+V0.99.27: Male NPCs retain CC0 face, hair, trousers and shoes; original joined arm/hand geometry is replaced with separately skinned procedural tunic, arm, finger and wrist meshes for shore and crew characters.

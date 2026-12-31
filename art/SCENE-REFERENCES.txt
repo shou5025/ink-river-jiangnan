@@ -1,0 +1,54 @@
+V6 visual reference research (architecture and landscape only; reference photographs are not included in the game):
+- Suzhou Municipal Government, Early morning view of Shantang Street:
+  https://english.suzhou.gov.cn/szsenglish/News/202401/6617ef5985bb4ab4911ccbecc07e88de.shtml
+- Wuzhen Xizha canal houses, water-facing wooden galleries and supporting stone piers:
+  https://www.trip.com/moments/detail/tongxiang-220-146499880/
+- Wuzhen/Xitang: narrow waterside alleys and stairs reaching directly to the canal:
+  https://www.klook.com/zh-TW/activity/142802-wuzhen-dongzha-daytime-sightseeing-xitang-night-view-one-day-tour/
+- User-supplied Jiangnan architecture, gardens and canal reference photographs.
+Original 3D geometry and procedural materials were built to evoke these features.
+
+V7 Nishikigoi reference: Ogata Koi Farm official gallery https://www.ogatakoi.com/en/about/ (body morphology and characteristic red/white, three-color, gold and Tancho pigmentation; new meshes and textures authored from scratch).
+
+V9: 3D66 public catalog (https://www.3d66.com/collection-su/yumin.html), visual examples of traditional fishermen/farm workers, wooden fishing boats, segmented black woven wupeng roofs and wicker equipment. Original adaptations are made in this project; catalog models were not downloaded or embedded. Also user-supplied water and masonry reference imagery.
+
+V10 rock materials: ambientCG Rock011 https://ambientcg.com/view?id=Rock011 and photogrammetry Rock063 https://ambientcg.com/view?id=Rock063, CC0. Actual color, OpenGL normal and roughness maps from these assets, optimized for web delivery. Real bridges reference: https://english.www.gov.cn/news/202406/28/content_WS667e11c2c6d0868f4e8e8a4c.html and https://hznews.hangzhou.com.cn/chengshi/content/2024-04/26/content_8721433.htm.
+
+V11: user-supplied real water-town and watercolor references for the five-district circular journey, flower banks, pavilions, lively market and plain blue fisherman clothing. The river closes in the same 3D world (1,210 route metres). The original scenic template is rotated around the loop with district-specific additions and foliage variations.
+
+V62 real photographic references (used for shapes and spatial layout, not copied textures):
+- Gaochong Temple, Zhenjiang: user-supplied photographs of mature golden ginkgo trees, courtyard paving, stone balustrades, incense burner and raised tree beds. Jiangsu tourism photographic article: https://www.ourjiangsu.com/a/20181028/1540713912167.shtml
+- Traditional Jiangnan canal houses and stone paths: https://www.greentourasia.com/zh-tw/guides/suzhou-water-towns
+- Wuzhen wooden riverside shopfronts: https://www.trip.com/moments/detail/tongxiang-220-146499880/
+- Quyuan Fenghe lotus beds, differing heights and stages / lake setting: https://xixishidi.cn/blog/470.html and https://www.hzzx.gov.cn/content/2023-06/18/content_8560076.htm
+- Weeping willow mature form and slender foliage: https://commons.wikimedia.org/wiki/File:Salix_babylonica_large_mature_tree_1.jpg and https://commons.wikimedia.org/wiki/File:Salix_babylonica_(190208-1758).jpg
+- Hydrangea shrub leaves, buds and bloom: https://commons.wikimedia.org/wiki/File:Hydrangea_May_2012-1.jpg and user's real-world hydrangea path photograph.
+- Lotus seed head: https://commons.wikimedia.org/wiki/File:Seeds_of_Nelumbo_nucifera.jpg
+V63 plant photo references: Japanese maple spreading autumn crown https://commons.wikimedia.org/wiki/File:Japanese_Maple_Acer_palmatum_Autumn_Tree_3008px.jpg ; fan-shaped ginkgo leaves https://commons.wikimedia.org/wiki/File:GinkgoLeaves.jpg ; flowering peach habit https://commons.wikimedia.org/wiki/File:Prunus_persica.jpg ; mature willow and its tapered flexible shoots (V62 references). Distinct shore plans include a broad lotus park and paths, autumn woodland, residential pocket gardens and a long hydrangea garden. The photo assets themselves are not included.
+
+V65 nine scenic reaches; actual plants and architecture serve as narrative reference, not as embedded photos:
+- Canal and domestic water-town architecture: https://commons.wikimedia.org/wiki/File:Wuzhen_town_1.jpg
+- Riverbank weeping willow form: https://commons.wikimedia.org/wiki/File:Weeping_Willow_(3211417383).jpg
+- Little egret wetland reference: https://commons.wikimedia.org/wiki/File:Little_egret_in_Downfall_Creek_Heirich_Gerns_Park_Wavell_Heights_P1290242.jpg
+- Gaochong Temple and golden ancient ginkgo (V62 and user photographs); Quyuan Fenghe lotus park (V62); Japanese maple and peach photographs (V63).
+
+V66 photograph references consulted for residential whitewashed low-rise facades and stone bridges: Suzhou Tongli canal and real stone arch photographs https://commons.wikimedia.org/wiki/File:Tongli_06.jpg ; https://commons.wikimedia.org/wiki/File:The_Three_Bridges_of_Tongli.jpg ; https://www.huyangnet.cn/content/2020-12/04/content_790427.html ; https://photo.sina.cn/album_1_2841_620001.htm?his=0&pos=108&vt=4 .
+Fishing body posture: https://unsplash.com/fr/photos/une-personne-assise-sur-une-chaise-en-train-de-pecher-ETVUfi9dWWY ; https://ourisland.pts.org.tw/content/1342 ; user references for traditional grain-fiber cape and conical hat. Traditional two-wheel horse-cart construction: Hong Kong Antiquities and Monuments Office museum collection https://www.amo.gov.hk/sc/visitor-centre/exhibitions/heritage-discovery-centre/han-exhibition/ag58/index.html . Only original programmatic 3D assets are included.
+Ginkgo ground: real photo of Shuangxing Temple's fallen gold leaves over stone paving (Suzhou municipal local-history office): https://dfzb.suzhou.gov.cn/dfzb/szdq/202002/40a9b7ed2383490781217443193f4dfd.shtml ; Gaochong Temple golden canopy and courtyard: https://www.ourjiangsu.com/a/20231113/1699847539574.shtml .
+V67 peach grove: Zhejiang Online photo gallery of dense pink orchards and paths https://town.zjol.com.cn/czjsb/201903/t20190321_9715995.shtml ; Cello Zhang photographed peach-tree forms and densely flowering branches https://dp.pconline.com.cn/dphoto/list_4845106.html .
+V68: mature weeping willow proportions and drooping canopies (Salix babylonica photographic references V62); different waterside market canopies and goods based on the photographed Wuzhen Xizha market from the official visitor site's gallery: https://m.ewuzhen.com/travel-strategy/detail?strategyId=201909158978460 .
+V68 seven-storey pagoda styling: actual photograph of Cishou Tower at Jinshan Temple, Zhenjiang, with ochre core, projecting dark tile eaves and red galleries: https://commons.wikimedia.org/wiki/File:%E9%87%91%E5%B1%B1%E5%AF%BA_-_%E6%85%88%E5%AF%BF%E5%A1%94_-_panoramio_-_Tiger%40%E8%A5%BF%E5%8C%97.jpg ; natural withered lotus leaves: https://tidenews.com.cn/album.html?id=3352651 .
+V69: 紫玉蘭（辛夷） actual small-tree habit and upright purple/ivory tepals: https://commons.wikimedia.org/wiki/File:Magnolia_liliiflora-1-botanical_garden-ooty-India.jpg ; https://commons.wikimedia.org/wiki/File:Lily_Magnolia_Magnolia_liliiflora_Flower.JPG . Hydrangea garden massing: https://commons.wikimedia.org/wiki/File:Hydrangea_flowers_in_Flower_Garden_of_Hakozaki_Shrine.jpg . All new geometry original.
+V70: user-provided Eulsukdo estuary and winding wooden wetland boardwalk photographs guide shoals, reed beds and path placement. Egret flight posture, shoulder-tucked neck and trailing legs: Cornell Lab of Ornithology, https://www.allaboutbirds.org/guide/great_egret/lifehistory . All models are independently procedural.
+V77: old wild flowering peach groves photograph references https://pic.people.com.cn/n1/2019/0401/c1016-31007032.html and https://pic.people.com.cn/n1/2025/0409/c1016-40456453.html ; reference features: contorted thick trunks, low splitting branches, open crown gaps, pink-white blossoms and varied forms.
+V77 additional waterside peach blossom garden photographic references: https://pic.people.com.cn/BIG5/n1/2020/0318/c1016-31637243-2.html ; https://www.xinhuanet.com/photo/20250315/bd8b5d9bcc2a4c318ac7e781a1e9a0d3/c.html ; color and planting reference https://www.wbg.cas.cn/KPPJ/zrjy/hbsjt/202003/t20200324_5518816.html . No third-party photographs embedded.
+
+V81: user supplied photographs of mature riverside willow (leaning trunk, asymmetric bifurcation, fine pendulous sprays) and autumn ginkgo (upright tapering and open oval crowns, bright golden masses). Seven original geometry habits per tree family supplement age/scale/orientation variation; photographs are not embedded.
+
+V83 additional willow architecture reference photographs: Oregon State University https://landscapeplants.oregonstate.edu/plants/salix-babylonica ; mature tree https://commons.wikimedia.org/wiki/File:Salix_babylonica_large_mature_tree_1.jpg ; naturally overhanging riparian crown https://www.geograph.org.uk/photo/4059243 ; botanical reference images are not embedded.
+
+V84 unique old-town right-bank willow: user-provided mirrored lakeside photograph, with explicit curved trunk and asymmetrical long primary branch; model built in 3D, no photo billboard.
+
+0.99.13 willow-bank grass turf: ambientCG Grass004 (CC0), https://ambientcg.com/view?id=Grass004. Optimized source color, OpenGL normal and roughness maps combined with original curved instanced grass blades.
+
+0.99.16 birds: original feather colour and fine bump textures, UV-seamed contour and wing vane patterns for animated white cranes and kingfishers; no external bird models inserted.
