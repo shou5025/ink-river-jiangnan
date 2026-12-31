@@ -78,7 +78,7 @@ export function createFloating(scene,center,half,fluid){
     if(ss<viewer-15||ss>viewer+65)continue;
     {const x=center(ss)+Math.max(-hw+.08,Math.min(hw-.08,x0+q.push)),z=-ss,y=sample(x,z,t);dummy.position.copy(ringPoint(new THREE.Vector3(x,y+.008,z)));dummy.rotation.set(.65*Math.atan2(sample(x,z+.07,t)-sample(x,z-.07,t),.14),q.angle+yawFor(ss)+Math.sin(t*.23+q.phase)*.25,-.65*Math.atan2(sample(x+.07,z,t)-sample(x-.07,z,t),.14));dummy.scale.setScalar(q.sc);}
     dummy.updateMatrix();m.setMatrixAt(rendered++,dummy.matrix);
-   }m.count=rendered;m.instanceMatrix.needsUpdate=true;
+   }m.count=rendered;if(rendered){m.instanceMatrix.clearUpdateRanges();m.instanceMatrix.addUpdateRange(0,rendered*16);m.instanceMatrix.needsUpdate=true;}
   }
  }
  return {update,meshes:objects,stats:{duckweedPatches:2275,bankPatches,driftingPatches,duckweedColonies:colonyStats,duckweedColonySizes:colonySizes.map(a=>[Math.min(...a),Math.max(...a)]),floatingLeaves:305,floatingPetals:225}};

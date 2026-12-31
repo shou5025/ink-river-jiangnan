@@ -21,14 +21,14 @@ export function makeMiscanthusAtlas(){
  c.strokeStyle='rgba(169,169,151,.82)';c.lineWidth=2;c.beginPath();c.moveTo(319,497);c.quadraticCurveTo(324,280,319,20);c.stroke();
  const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;return tex;
 }
-export function makeMiscanthus(coarse=false,far=false){
+export function makeMiscanthus(coarse=false,far=false,ultra=false){
  const P=[],C=[],I=[],UV=[],spike=[],r=makeRng(188729),rg=(a,b)=>a+(b-a)*r();
  function vertex(p,col,u,v,k=0){P.push(...p.toArray());C.push(col.r,col.g,col.b);UV.push(u,v);spike.push(k);}
  function ribbon(a,b,widthA,widthB,col){const axis=b.clone().sub(a),ort=V(-axis.z,0,axis.x).normalize();if(ort.lengthSq()<.000001)ort.set(1,0,0);const n=P.length/3;
   for(const [pt,w,v] of [[a,widthA,0],[b,widthB,1]])for(const sign of [-1,1])vertex(pt.clone().addScaledVector(ort,sign*w*.5),col,sign<0?.05:.20,v);I.push(n,n+2,n+1,n+1,n+2,n+3);}
  let tuftLeaves=0,plumes=0;
- for(let i=0;i<(far?3:coarse?10:22);i++){const a=rg(0,TAU),h=rg(.58,1.35),bend=rg(.32,.86),root=V(rg(-.15,.15),0,rg(-.15,.15)),col=new THREE.Color(['#8b8650','#aaa16b','#a8a16c','#777a46','#c2ad79'][i%5]);let prev=root;
-  const N=far?2:coarse?5:8;for(let j=1;j<=N;j++){const t=j/N,v=root.clone().add(V(Math.cos(a)*bend*t*t,h*(t-.42*t*t*t),Math.sin(a)*bend*t*t));ribbon(prev,v,.037*(1-(j-1)/N*.88),.037*(1-t*.94),col);prev=v;}tuftLeaves++;
+ for(let i=0;i<(ultra?2:far?3:coarse?10:22);i++){const a=rg(0,TAU),h=rg(.58,1.35),bend=rg(.32,.86),root=V(rg(-.15,.15),0,rg(-.15,.15)),col=new THREE.Color(['#8b8650','#aaa16b','#a8a16c','#777a46','#c2ad79'][i%5]);let prev=root;
+  const N=ultra?1:far?2:coarse?5:8;for(let j=1;j<=N;j++){const t=j/N,v=root.clone().add(V(Math.cos(a)*bend*t*t,h*(t-.42*t*t*t),Math.sin(a)*bend*t*t));ribbon(prev,v,.037*(1-(j-1)/N*.88),.037*(1-t*.94),col);prev=v;}tuftLeaves++;
  }
  for(let i=0;i<(far?3:coarse?5:8);i++){const a=rg(0,TAU),h=rg(1.16,1.90),bend=rg(.14,.52),root=V(rg(-.20,.20),0,rg(-.20,.20)),col=new THREE.Color('#bca77a');
   const stem=t=>root.clone().add(V(Math.cos(a)*bend*t*t,h*t,Math.sin(a)*bend*t*t));const N=far?1:coarse?5:8;for(let j=0;j<N;j++)ribbon(stem(j/N),stem((j+1)/N),.010*(1-j/N*.27),.008,col);
@@ -36,7 +36,7 @@ export function makeMiscanthus(coarse=false,far=false){
   const axis=t=>base.clone().add(V(Math.cos(a)*lean*t*t,L*(t-.18*t*t),Math.sin(a)*lean*t*t));
   // Multiple curved, intersecting surfaces make a volumetric conical
   // panicle; each has actual fine alpha-masked hairs and spikelet texture.
-  const nplanes=far?2:coarse?3:4,rows=far?2:5;
+  const nplanes=ultra?1:far?2:coarse?3:4,rows=ultra?1:far?2:5;
   for(let k=0;k<nplanes;k++){const phi=a+k*Math.PI/nplanes,dir=V(Math.cos(phi),0,Math.sin(phi)),n=P.length/3;
    for(let j=0;j<=rows;j++){const t=j/rows,p=axis(t),w=spread*.52;
     for(const sign of [-1,1])vertex(p.clone().addScaledVector(dir,sign*w).add(V(0,0,0)),headColor,sign<0?.257:.994,t*.98+.01,1);

@@ -4,7 +4,7 @@ import {sunVisibilityGLSL,riverMaskGLSL,dawnZoneGLSL} from './sun-visibility.js?
 // camera ray up to the first opaque surface; no textured "light cones" or floating shadow cards.
 export function createMorning(renderer,sun,cinematic=false){
  // Stable default allocates no HDR framebuffer or screen-space filters.
- if(!cinematic)return {render:(scene,camera)=>renderer.render(scene,camera),resize:()=>{},scattering:{uniforms:{reachGain:{value:1}}},composite:{uniforms:{marshClarity:{value:0}}},stats:{depthAware:false,cinematicOptional:true,hdr:false,bloom:false,physicalFog:true,contactAO:false,foregroundMist:false,stableDirectRendering:true}};
+ if(!cinematic)return {setQuality:()=>{},render:(scene,camera)=>renderer.render(scene,camera),resize:()=>{},scattering:{uniforms:{reachGain:{value:1}}},composite:{uniforms:{marshClarity:{value:0}}},stats:{depthAware:false,cinematicOptional:true,hdr:false,bloom:false,physicalFog:true,contactAO:false,foregroundMist:false,stableDirectRendering:true}};
 
  const hdr=!!renderer.extensions?.has?.('EXT_color_buffer_float');
  const type=hdr?THREE.HalfFloatType:THREE.UnsignedByteType;
@@ -15,11 +15,11 @@ export function createMorning(renderer,sun,cinematic=false){
  const invProj=new THREE.Matrix4(),cameraWorld=new THREE.Matrix4(),eye=new THREE.Vector3(),lightDir=new THREE.Vector3(),shadowMatrix=new THREE.Matrix4();
  const quadVS='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
  const scattering=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,toneMapped:false,
-  uniforms:{depthTex:{value:target.depthTexture},shadowTex:{value:null},shadowReady:{value:0},reachGain:{value:1},invProj:{value:invProj},cameraWorld:{value:cameraWorld},eye:{value:eye},sunDir:{value:lightDir},sunTint:{value:sun.color},sunPower:{value:sun.intensity},shadowMatrix:{value:shadowMatrix},clock:{value:0},airWind:{value:0},shadowTexel:{value:1/2048}},
+  uniforms:{depthTex:{value:target.depthTexture},shadowTex:{value:null},shadowReady:{value:0},airSamples:{value:30},reachGain:{value:1},invProj:{value:invProj},cameraWorld:{value:cameraWorld},eye:{value:eye},sunDir:{value:lightDir},sunTint:{value:sun.color},sunPower:{value:sun.intensity},shadowMatrix:{value:shadowMatrix},clock:{value:0},airWind:{value:0},shadowTexel:{value:1/2048}},
   vertexShader:quadVS,
   fragmentShader:`
   varying vec2 vUv;
-  uniform sampler2D depthTex,shadowTex;uniform float shadowReady,clock,airWind,shadowTexel,reachGain,sunPower;
+  uniform sampler2D depthTex,shadowTex;uniform float shadowReady,clock,airWind,shadowTexel,reachGain,sunPower;uniform int airSamples;
   uniform mat4 invProj,cameraWorld,shadowMatrix;uniform vec3 eye,sunDir,sunTint;
   float rnd(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 ${sunVisibilityGLSL}
@@ -54,13 +54,13 @@ ${riverMaskGLSL}
    vec4 clip=vec4(vUv*2.-1.,depth*2.-1.,1.);
    vec4 view=invProj*clip;view/=view.w;
    vec3 surface=(cameraWorld*vec4(view.xyz,1.)).xyz,delta=surface-eye,ray=normalize(delta);
-   float dist=min(64.,length(delta)),stepLen=dist/30.;
+   float dist=min(64.,length(delta)),stepLen=dist/float(max(1,airSamples));
    float phase=scatteringPhase(dot(ray,sunDir));
    vec3 bounceDir=reflect(-sunDir,vec3(0.,1.,0.));
    float reflectance=.02+.98*pow(1.-clamp(sunDir.y,0.,1.),5.);
    float bouncePhase=scatteringPhase(dot(ray,-bounceDir));
    float direct=0.,reflected=0.,trans=1.;
-   for(int j=0;j<30;j++){
+   for(int j=0;j<30;j++){if(j>=airSamples)break;
     float distance=(float(j)+.5)*stepLen;vec3 p=eye+ray*distance;
     float density=mistDensity(p),localRange=smoothstep(.4,2.2,distance)*(1.-smoothstep(42.,64.,distance));
     float sunlit=readShadow(p)*dawnSunDisc(p);
@@ -114,10 +114,10 @@ ${riverMaskGLSL}
  const blur=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,toneMapped:false,uniforms:{source:{value:null},direction:{value:new THREE.Vector2()}},vertexShader:quadVS,fragmentShader:`varying vec2 vUv;uniform sampler2D source;uniform vec2 direction;
  void main(){vec3 c=texture2D(source,vUv).rgb*.204164;for(int i=1;i<=5;i++){float n=float(i);float w=exp(-.115*n*n)*.119;c+=(texture2D(source,vUv+direction*n).rgb+texture2D(source,vUv-direction*n).rgb)*w;}gl_FragColor=vec4(c,1.);}`});
  const composite=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,toneMapped:true,
-  uniforms:{sceneTex:{value:target.texture},depthTex:{value:target.depthTexture},invProj:{value:invProj},cameraWorld:{value:cameraWorld},clock:{value:0},riverWind:{value:0},mistCenter:{value:new THREE.Vector3()},mistRadius:{value:new THREE.Vector3(4.3,2.5,4.3)},mistActive:{value:0},lightTex:{value:scatter.texture},bloomTex:{value:bloomA.texture},glintTex:{value:brightSeed.texture},lightPixel:{value:new THREE.Vector2(1,1)},scenePixel:{value:new THREE.Vector2(1,1)},hdr:{value:hdr?1:0},marshClarity:{value:0},postStrength:{value:1}},
+  uniforms:{mistSamples:{value:12},aoSamples:{value:8},sceneTex:{value:target.texture},depthTex:{value:target.depthTexture},invProj:{value:invProj},cameraWorld:{value:cameraWorld},clock:{value:0},riverWind:{value:0},mistCenter:{value:new THREE.Vector3()},mistRadius:{value:new THREE.Vector3(4.3,2.5,4.3)},mistActive:{value:0},lightTex:{value:scatter.texture},bloomTex:{value:bloomA.texture},glintTex:{value:brightSeed.texture},lightPixel:{value:new THREE.Vector2(1,1)},scenePixel:{value:new THREE.Vector2(1,1)},hdr:{value:hdr?1:0},marshClarity:{value:0},postStrength:{value:1}},
   vertexShader:quadVS,
   fragmentShader:`
-  varying vec2 vUv;uniform sampler2D sceneTex,lightTex,bloomTex,depthTex,glintTex;uniform mat4 invProj,cameraWorld;uniform float clock,riverWind,mistActive,marshClarity;uniform vec3 mistCenter,mistRadius;uniform vec2 lightPixel,scenePixel;uniform float hdr,postStrength;
+  varying vec2 vUv;uniform sampler2D sceneTex,lightTex,bloomTex,depthTex,glintTex;uniform mat4 invProj,cameraWorld;uniform float clock,riverWind,mistActive,marshClarity;uniform vec3 mistCenter,mistRadius;uniform vec2 lightPixel,scenePixel;uniform float hdr,postStrength;uniform int mistSamples,aoSamples;
   vec3 viewAt(vec2 uv){float d=texture2D(depthTex,clamp(uv,vec2(.001),vec2(.999))).r;vec4 p=invProj*vec4(uv*2.-1.,d*2.-1.,1.);return p.xyz/p.w;}
   // Subtle depth-based contact occlusion at actual junctions (shoes/deck,
   // beams/walls, steps/ground). No fake projected planes in air.
@@ -125,10 +125,10 @@ ${riverMaskGLSL}
    vec3 p=viewAt(uv);float depth=-p.z;if(depth>40.||depth<.12)return 0.;
    vec3 dx=dFdx(p),dy=dFdy(p);vec3 crossN=cross(dx,dy);float normalLen=length(crossN);if(normalLen<.000001)return 0.;vec3 n=crossN/normalLen;if(dot(n,-p)<0.)n=-n;
    float fade=1.-smoothstep(26.,40.,depth),radius=.43,screenR=clamp(.38/depth,.003,.065);
-   float ao=0.;for(int i=0;i<8;i++){float a=float(i)*2.39996323,r=(.48+.50*float(i)/7.)*screenR;vec2 aspect=vec2(scenePixel.x/scenePixel.y,1.);
+   float ao=0.;for(int i=0;i<8;i++){if(i>=aoSamples)break;float a=float(i)*2.39996323,r=(.48+.50*float(i)/float(max(1,aoSamples-1)))*screenR;vec2 aspect=vec2(scenePixel.x/scenePixel.y,1.);
     vec3 q=viewAt(uv+vec2(cos(a),sin(a))*r*aspect),delta=q-p;float len=length(delta);float valid=(1.-smoothstep(.10,radius,len))*smoothstep(.008,.036,len);
     float facing=max(0.,dot(n,delta/max(.005,len))-.10);ao+=facing*valid;
-   }return clamp(ao*.52,0.,.80)*fade;
+   }return clamp(ao*.52*8./float(max(1,aoSamples)),0.,.80)*fade;
   }
   vec3 sampleLight(vec2 uv,float distance){
    // Bilateral upsample: mist in the background cannot bleed onto a
@@ -188,7 +188,7 @@ ${riverMaskGLSL}
    float run=min(total,32.);vec3 dir=delta/total;
    float tau=0.;
    for(int j=0;j<12;j++){
-    float t=(float(j)+.5)/12.;vec3 p=eye+dir*(run*t);
+    if(j>=mistSamples)break;float t=(float(j)+.5)/float(max(1,mistSamples));vec3 p=eye+dir*(run*t);
     float town=oldTownMist(p);
     float y=(p.y-1.55)/2.7;
     float h=exp(-y*y)*(1.-smoothstep(4.8,7.1,p.y));
@@ -196,7 +196,7 @@ ${riverMaskGLSL}
     float w=.26+.74*smoothstep(.22,.78,drifting);
     float low=riverVapor(p)*(1.-smoothstep(.12,1.32,p.y));
     float distanceFade=1.-smoothstep(19.,32.,run*t);
-    tau+=(town*h*w*.037+low*.079)*distanceFade*run/12.;
+    tau+=(town*h*w*.037+low*.079)*distanceFade*run/float(max(1,mistSamples));
    }
    return .31*(1.-exp(-tau/.31));
   }
@@ -273,11 +273,12 @@ ${riverMaskGLSL}
    #include <colorspace_fragment>
   }`});
  const fxScene=new THREE.Scene(),fxCam=new THREE.OrthographicCamera(-1,1,1,-1,0,2),quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),scattering);quad.frustumCulled=false;fxScene.add(quad);
- const resize=(w,h)=>{
+ let scale=.46;const resize=(w,h)=>{
   const pixel=Math.min(renderer.getPixelRatio?.()??1,1.35),rw=Math.max(320,Math.floor(w*pixel)),rh=Math.max(240,Math.floor(h*pixel));
-  target.setSize(rw,rh);bloomA.setSize(Math.max(96,Math.round(rw*.23)),Math.max(72,Math.round(rh*.23)));bloomB.setSize(bloomA.width,bloomA.height);brightSeed.setSize(bloomA.width,bloomA.height);bright.uniforms.texel.value.set(1/rw,1/rh);scatter.setSize(Math.max(160,Math.round(rw*.46)),Math.max(120,Math.round(rh*.46)));
+  target.setSize(rw,rh);bloomA.setSize(Math.max(96,Math.round(rw*.23)),Math.max(72,Math.round(rh*.23)));bloomB.setSize(bloomA.width,bloomA.height);brightSeed.setSize(bloomA.width,bloomA.height);bright.uniforms.texel.value.set(1/rw,1/rh);scatter.setSize(Math.max(160,Math.round(rw*scale)),Math.max(120,Math.round(rh*scale)));
   composite.uniforms.lightPixel.value.set(1/scatter.width,1/scatter.height);composite.uniforms.scenePixel.value.set(1/rw,1/rh);
  };
+ const setQuality=p=>{scale=p.scatter;scattering.uniforms.airSamples.value=p.airSamples;composite.uniforms.mistSamples.value=p.mistSamples;composite.uniforms.aoSamples.value=p.aoSamples;resize(innerWidth,innerHeight);};
  resize(innerWidth,innerHeight);
  function render(scene,camera,t,wind=0,mist=null){
   const previous=renderer.getRenderTarget();renderer.setRenderTarget(target);renderer.render(scene,camera);
@@ -288,5 +289,5 @@ ${riverMaskGLSL}
   quad.material=bright;renderer.setRenderTarget(brightSeed);renderer.render(fxScene,fxCam);quad.material=blur;blur.uniforms.source.value=brightSeed.texture;blur.uniforms.direction.value.set(1.6/bloomA.width,0);renderer.setRenderTarget(bloomB);renderer.render(fxScene,fxCam);blur.uniforms.source.value=bloomB.texture;blur.uniforms.direction.value.set(0,1.6/bloomB.height);renderer.setRenderTarget(bloomA);renderer.render(fxScene,fxCam);
   quad.material=composite;renderer.setRenderTarget(previous);renderer.render(fxScene,fxCam);
  }
- return {render,resize,target,scatter,scattering,composite,bright,blur,stats:{cinematicOptional:true,depthAware:true,samples:30,screenScale:.46,depthBilateral:true,shadowedAirWisps:true,hdr,bloom:true,physicalFog:true,contactAO:true,foregroundMist:true}};
+ return {render,resize,setQuality,target,scatter,scattering,composite,bright,blur,stats:{cinematicOptional:true,depthAware:true,samples:30,screenScale:.46,depthBilateral:true,shadowedAirWisps:true,hdr,bloom:true,physicalFog:true,contactAO:true,foregroundMist:true}};
 }

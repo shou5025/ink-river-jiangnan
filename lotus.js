@@ -42,6 +42,20 @@ export function createLotus(scene,center,half,docks){
   }
  }
  const bloomGeo=geometry(P,C,I),bloomMat=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.65});
+ // Same original curved petal and radial leaf surfaces, sampled less
+ // densely only at a distance where their tiny details are sub-pixel.
+ function resampleGrid(srcP,srcC,grids,oldRows,oldCols,rows,cols){
+  const p=[],c=[],idx=[],oldStride=(oldRows+1)*(oldCols+1),stride=(rows+1)*(cols+1);
+  for(let g=0;g<grids;g++)for(let j=0;j<=rows;j++)for(let k=0;k<=cols;k++){
+   const old=g*oldStride+Math.round(j*oldRows/rows)*(oldCols+1)+Math.round(k*oldCols/cols),n=old*3;
+   p.push(srcP[n],srcP[n+1],srcP[n+2]);c.push(srcC[n],srcC[n+1],srcC[n+2]);
+   if(j<rows&&k<cols){const a=g*stride+j*(cols+1)+k,b=a+cols+1;idx.push(a,b,a+1,b,b+1,a+1);}
+  }
+  return geometry(p,c,idx);
+ }
+ const distantLeafGeo=resampleGrid(leafP,leafC,1,8,40,4,20);
+ const distantBloomGeo=resampleGrid(P,C,32,13,8,5,4);
+
  const budPts=[[0,0],[.024,.018],[.043,.052],[.047,.087],[.037,.128],[.019,.157],[0,.178]].map(p=>new THREE.Vector2(...p));const budGeo=new THREE.LatheGeometry(budPts,18);
  const stamenGeo=new THREE.TorusGeometry(.043,.007,5,30);stamenGeo.rotateX(-PI/2);
  const leafs=[],flowers=[];
@@ -85,23 +99,36 @@ export function createLotus(scene,center,half,docks){
  const dryMesh=new THREE.InstancedMesh(dryGeo,leafMat,dryCount),podMesh=new THREE.InstancedMesh(cupGeometry(false),podMat,flowers.length),spentMesh=new THREE.InstancedMesh(cupGeometry(true),podMat,flowers.length);
  const stemGeo=new THREE.CylinderGeometry(.009,.013,1,6,1),stemMat=new THREE.MeshStandardMaterial({color:'#ffffff',roughness:.86}),stemMesh=new THREE.InstancedMesh(stemGeo,stemMat,leafs.length+flowers.length);
  const leafMesh=new THREE.InstancedMesh(leafGeo,leafMat,leafs.length),flowerMesh=new THREE.InstancedMesh(bloomGeo,bloomMat,flowers.length),centers=new THREE.InstancedMesh(new THREE.CylinderGeometry(.034,.024,.036,18),new THREE.MeshStandardMaterial({color:'#c6bc69',roughness:.8}),flowers.length),buds=new THREE.InstancedMesh(budGeo,new THREE.MeshStandardMaterial({color:'#d28dab',roughness:.7}),flowers.length),stamens=new THREE.InstancedMesh(stamenGeo,new THREE.MeshStandardMaterial({color:'#e4bb4c',roughness:.84}),flowers.length);
+ const distantLeafMesh=new THREE.InstancedMesh(distantLeafGeo,leafMat,leafs.length),distantFlowerMesh=new THREE.InstancedMesh(distantBloomGeo,bloomMat,flowers.length);
  for(let i=0;i<leafs.length+flowers.length;i++){const dry=i<leafs.length?leafs[i].dryIndex>=0:flowers[i-leafs.length].stage==='spent';stemMesh.setColorAt(i,new THREE.Color(dry?'#987146':'#678949'));}stemMesh.instanceColor.needsUpdate=true;
- for(const m of [stemMesh,leafMesh,flowerMesh,centers,buds,stamens,dryMesh,podMesh,spentMesh]){m.frustumCulled=false;m.castShadow=true;m.receiveShadow=true;scene.add(m);}
+ for(const m of [stemMesh,leafMesh,flowerMesh,centers,buds,stamens,dryMesh,podMesh,spentMesh,distantLeafMesh,distantFlowerMesh]){m.frustumCulled=false;m.castShadow=true;m.receiveShadow=true;scene.add(m);}
  const contactSites=[],o=new THREE.Object3D(),V=(x,y,z)=>new THREE.Vector3(x,y,z);
- function hidden(m,i){o.position.set(0,-100,0);o.rotation.set(0,0,0);o.scale.setScalar(.0001);o.updateMatrix();m.setMatrixAt(i,o.matrix);}
+ const meshes=[stemMesh,leafMesh,flowerMesh,centers,buds,stamens,dryMesh,podMesh,spentMesh,distantLeafMesh,distantFlowerMesh];
+ const freshStem=new THREE.Color('#678949'),dryStem=new THREE.Color('#987146');
+ // An instance hidden with scale~0 still executes every vertex shader,
+ // even in the costly shadow and mirror passes. Submit ONLY active plants.
+ for(const m of meshes)m.count=0;
+ let detailDistance=25;const setQuality=p=>{detailDistance=p.plantHz>=38?34:p.plantHz>=24?25:20;};
  function update(t,viewer){
-  contactSites.length=0;let ix=0;for(const [arr,type] of [[leafs,0],[flowers,1]])for(let i=0;i<arr.length;i++,ix++){
-   const q=arr[i],ss=nearPeriod(q.s,viewer,q.period||SECTOR),x=center(ss)+q.side*(half(ss)-q.edge),z=-ss,bob=.015*Math.sin(t*1.28+q.phase),h=q.height+bob,lean=.038*Math.sin(t*.92+q.phase),visible=ss>viewer-14&&ss<viewer+65&&naturalReach(ss)<.12;
-   if(!visible){hidden(stemMesh,ix);if(type===0){hidden(leafMesh,i);if(q.dryIndex>=0)hidden(dryMesh,q.dryIndex);}else{for(const m of [flowerMesh,centers,stamens,buds,podMesh,spentMesh])hidden(m,i);}continue}
+  contactSites.length=0;
+  const counts=new Map(meshes.map(m=>[m,0]));
+  const put=(m)=>{const i=counts.get(m);m.setMatrixAt(i,o.matrix);counts.set(m,i+1);return i;};
+  for(const [arr,type] of [[leafs,0],[flowers,1]])for(const q of arr){
+   const ss=nearPeriod(q.s,viewer,q.period||SECTOR);
+   if(ss<=viewer-14||ss>=viewer+65||naturalReach(ss)>=.12)continue;
+   const x=center(ss)+q.side*(half(ss)-q.edge),z=-ss,bob=.015*Math.sin(t*1.28+q.phase),h=q.height+bob,lean=.038*Math.sin(t*.92+q.phase);
    contactSites.push({x:x+lean,z:z+.020*Math.cos(t*.76+q.phase),r:(type===0?.33:.18)*q.sc,h});
    const root=ringPoint(V(x,-.34,z)),top=ringPoint(V(x+lean,h,z+.020*Math.cos(t*.76+q.phase))),dv=top.clone().sub(root);
-   o.position.copy(root).addScaledVector(dv,.5);o.quaternion.setFromUnitVectors(V(0,1,0),dv.clone().normalize());o.scale.set(1,dv.length(),1);o.updateMatrix();stemMesh.setMatrixAt(ix,o.matrix);
+   o.position.copy(root).addScaledVector(dv,.5);o.quaternion.setFromUnitVectors(V(0,1,0),dv.clone().normalize());o.scale.set(1,dv.length(),1);o.updateMatrix();
+   const stem=put(stemMesh);stemMesh.setColorAt(stem,type===0?(q.dryIndex>=0?dryStem:freshStem):(q.stage==='spent'?dryStem:freshStem));
    o.position.copy(top);o.rotation.set(.17*Math.sin(q.phase+t*.92),q.angle+yawFor(ss),.15*Math.cos(q.phase+t*.89));o.scale.setScalar(q.sc);o.updateMatrix();
-   if(type===0){if(q.dryIndex>=0){dryMesh.setMatrixAt(q.dryIndex,o.matrix);hidden(leafMesh,i);}else leafMesh.setMatrixAt(i,o.matrix);}
-   else if(q.stage==='open'){flowerMesh.setMatrixAt(i,o.matrix);o.position.y+=.080*q.sc;o.updateMatrix();centers.setMatrixAt(i,o.matrix);o.position.y-=.012*q.sc;o.updateMatrix();stamens.setMatrixAt(i,o.matrix);for(const m of [buds,podMesh,spentMesh])hidden(m,i);}
-   else{const selected=q.stage==='bud'?buds:q.stage==='pod'?podMesh:spentMesh;selected.setMatrixAt(i,o.matrix);for(const m of [flowerMesh,centers,stamens,buds,podMesh,spentMesh])if(m!==selected)hidden(m,i);}
+   const far=Math.hypot(ss-viewer,q.side*(half(ss)-q.edge))>detailDistance;
+   if(type===0)put(q.dryIndex>=0?dryMesh:far?distantLeafMesh:leafMesh);
+   else if(q.stage==='open'){put(far?distantFlowerMesh:flowerMesh);o.position.y+=.080*q.sc;o.updateMatrix();put(centers);o.position.y-=.012*q.sc;o.updateMatrix();put(stamens);}
+   else put(q.stage==='bud'?buds:q.stage==='pod'?podMesh:spentMesh);
   }
-  for(const m of [stemMesh,leafMesh,flowerMesh,centers,buds,stamens,dryMesh,podMesh,spentMesh])m.instanceMatrix.needsUpdate=true;
+  for(const m of meshes){m.count=counts.get(m);m.visible=m.count>0;if(m.count){m.instanceMatrix.clearUpdateRanges();m.instanceMatrix.addUpdateRange(0,m.count*16);m.instanceMatrix.needsUpdate=true;}}
+  if(stemMesh.count&&stemMesh.instanceColor){stemMesh.instanceColor.clearUpdateRanges();stemMesh.instanceColor.addUpdateRange(0,stemMesh.count*3);stemMesh.instanceColor.needsUpdate=true;}
  }
- return{update,contactSites,stats:{lotusLeaves:leafs.length,lotusFlowers:flowers.length,lotusDryLeaves:dryCount,lotusStages:stages,lotusCastsShadows:true}};
+ return{update,setQuality,contactSites,stats:{lotusLeaves:leafs.length,lotusFlowers:flowers.length,lotusDryLeaves:dryCount,lotusStages:stages,lotusCastsShadows:true,compactVisibleInstances:true}};
 }

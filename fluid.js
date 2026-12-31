@@ -5,6 +5,7 @@ export class RiverFluid {
  constructor(center,half){
   this.center=center;this.half=half;this.w=168;this.h=224;this.dx=.22;this.n=this.w*this.h;
   this.H=new Float32Array(this.n);this.V=new Float32Array(this.n);this.next=new Float32Array(this.n);
+  this.shiftH=new Float32Array(this.n);this.shiftV=new Float32Array(this.n);this.shiftFoam=new Float32Array(this.n);
   this.foam=new Float32Array(this.n);this.nextFoam=new Float32Array(this.n);this.mask=new Uint8Array(this.n);this.landMask=new Uint8Array(this.n);this.previousMask=new Uint8Array(this.n);this.hullBlocked=0;
   this.bytes=new Uint8Array(this.n*4);this.origin=new THREE.Vector2();this.size=new THREE.Vector2(this.w*this.dx,this.h*this.dx);
   this.texture=new THREE.DataTexture(this.bytes,this.w,this.h,THREE.RGBAFormat,THREE.UnsignedByteType);
@@ -16,8 +17,14 @@ export class RiverFluid {
   const step=1.32,d=this.dx,ox=Math.round((x-this.size.x*.50)/step)*step,oz=Math.round((-s-this.size.y*.69)/step)*step;
   if(this.ready&&!force&&Math.abs(ox-this.origin.x)<1.3&&Math.abs(oz-this.origin.y)<1.3)return false;
   const ix=Math.round((ox-this.origin.x)/d),iz=Math.round((oz-this.origin.y)/d);
-  function shift(src,w,h){const dst=new Float32Array(src.length);for(let z=0;z<h;z++){let oldZ=z+iz;if(oldZ<0||oldZ>=h)continue;for(let x=0;x<w;x++){let oldX=x+ix;if(oldX>=0&&oldX<w)dst[z*w+x]=src[oldZ*w+oldX]}}return dst}
-  if(this.ready&&!force&&Math.abs(ix)<this.w&&Math.abs(iz)<this.h){this.H=shift(this.H,this.w,this.h);this.V=shift(this.V,this.w,this.h);this.foam=shift(this.foam,this.w,this.h)}
+  // Reuse scratch storage and copy contiguous rows. Previously each
+  // reservoir recenter allocated three full arrays and copied cell by cell.
+  function shift(src,dst,w,h){dst.fill(0);const from=Math.max(0,ix),to=Math.max(0,-ix),count=w-Math.abs(ix);if(count<=0)return;for(let z=0;z<h;z++){const oldZ=z+iz;if(oldZ<0||oldZ>=h)continue;const start=oldZ*w+from;dst.set(src.subarray(start,start+count),z*w+to);}}
+  if(this.ready&&!force&&Math.abs(ix)<this.w&&Math.abs(iz)<this.h){
+   shift(this.H,this.shiftH,this.w,this.h);[this.H,this.shiftH]=[this.shiftH,this.H];
+   shift(this.V,this.shiftV,this.w,this.h);[this.V,this.shiftV]=[this.shiftV,this.V];
+   shift(this.foam,this.shiftFoam,this.w,this.h);[this.foam,this.shiftFoam]=[this.shiftFoam,this.foam];
+  }
   else{this.H.fill(0);this.V.fill(0);this.foam.fill(0)}
   this.origin.set(ox,oz);this.ready=true;
   for(let j=0;j<this.h;j++){const s0=-(oz+(j+.5)*d),mid=this.center(s0),hw=this.half(s0);for(let i=0;i<this.w;i++){const x0=ox+(i+.5)*d,k=j*this.w+i;const edge=Math.min(i,this.w-1-i,j,this.h-1-j);this.mask[k]=this.landMask[k]=Math.abs(x0-mid)<hw-.03&&edge>1?1:0;if(!this.mask[k])this.H[k]=this.V[k]=this.foam[k]=0}}
@@ -73,13 +80,14 @@ export class RiverFluid {
     let v=(V[k]+lambda*lap*dt)*damp;v=Math.max(-1.1,Math.min(1.1,v));V[k]=v;
     next[k]=Math.max(-.22,Math.min(.22,a+v*dt));
     const spread=(foam[k-1]+foam[k+1]+foam[k-w]+foam[k+w])*.25;
-    const turbulence=Math.max(0,Math.hypot(xg,zg)-.27)*.028;
+    const turbulence=Math.max(0,Math.sqrt(xg*xg+zg*zg)-.27)*.028;
     nextFoam[k]=Math.min(1,Math.max(0,(foam[k]*.88+spread*.12)*.984+turbulence))
   }
   this.H=next;this.next=H;this.foam=nextFoam;this.nextFoam=foam;this.steps++;
  }
  advance(dt,s,x,hulls){
-  this.move(s,x);this.updateHullMask(hulls);this.acc=Math.min(this.acc+dt,.10);const step=1/45;
+  const moved=this.move(s,x);this.acc=Math.min(this.acc+dt,.10);const step=1/45;
+  if(moved||this.acc>=step)this.updateHullMask(hulls);
   while(this.acc>=step){for(const b of hulls)this.hull(b.x,b.z,b.dx,b.dz,b.speed,b.length,b.width,step);this.step(step);this.acc-=step;}
   this.uploadAcc+=dt;if(this.uploadAcc>=1/30){this.pack();this.uploadAcc=0}
  }
