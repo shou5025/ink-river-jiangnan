@@ -2,7 +2,7 @@ import * as THREE from 'three';
 // All four levels use the same painted landscape. The three foreground layers
 // are independent curved canvases, not solid polygonal ridge silhouettes.
 // Paper/cloud areas are optically translucent; ink pigment supplies the shape.
-export function makeMountainLayers(scene,art,radius){
+export function makeMountainLayers(scene,art,radius,highClarity={value:0}){
  const defs=[
   {distance:270,height:196,repeat:4,shift:.32,alpha:.48,haze:.40,seed:5},
   {distance:166,height:140,repeat:6,shift:.81,alpha:.65,haze:.28,seed:13},
@@ -13,11 +13,11 @@ export function makeMountainLayers(scene,art,radius){
   const def=defs[k],rad=radius+def.distance,bottom=-13;
   const geo=new THREE.CylinderGeometry(rad,rad,def.height-bottom,288,1,true);
   const m=new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.BackSide,toneMapped:false,
-   uniforms:{art:{value:art},air:{value:new THREE.Color('#c4cfca')},repeatInk:{value:def.repeat},offsetInk:{value:def.shift},opacityInk:{value:def.alpha},hazeInk:{value:def.haze},seed:{value:def.seed},low:{value:bottom},high:{value:def.height}},
+   uniforms:{highClarity,art:{value:art},air:{value:new THREE.Color('#c4cfca')},repeatInk:{value:def.repeat},offsetInk:{value:def.shift},opacityInk:{value:def.alpha},hazeInk:{value:def.haze},seed:{value:def.seed},low:{value:bottom},high:{value:def.height}},
    vertexShader:'varying vec2 vUv; varying float vDistance; void main(){vUv=uv;vec4 mv=modelViewMatrix*vec4(position,1.);vDistance=length(mv.xyz);gl_Position=projectionMatrix*mv;}',
    fragmentShader:`
     varying vec2 vUv;varying float vDistance;
-    uniform sampler2D art;uniform vec3 air;uniform float repeatInk,offsetInk,opacityInk,hazeInk,seed,low,high;
+    uniform sampler2D art;uniform vec3 air;uniform float repeatInk,offsetInk,opacityInk,hazeInk,seed,low,high,highClarity;
     float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
     float noise(vec2 p){vec2 i=floor(p),f=fract(p);vec2 u=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),u.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),u.x),u.y);}
     void main(){
@@ -37,9 +37,10 @@ export function makeMountainLayers(scene,art,radius){
      float h=smoothstep(8.,58.,height);
      vec2 circle=vec2(cos(vUv.x*6.283185307),sin(vUv.x*6.283185307));float band=19.+8.*noise(circle*5.6+vec2(seed,2.3))+5.*noise(circle*11.2+vec2(seed,seed));
      float cloud=exp(-pow((height-band)/10.,2.))*(.4+.6*noise(circle*4.6+vec2(seed*.2,2.1)));
-     float haze=clamp(hazeInk+.18*(1.-h)+.20*cloud+.055*(1.-exp(-vDistance*.004)),.12,.72);
+     float upper=smoothstep(12.,58.,height)*highClarity;
+     float haze=clamp((hazeInk+.18*(1.-h)+.20*cloud+.055*(1.-exp(-vDistance*.004)))*(1.-.33*upper),.10,.72);
      vec3 c=mix(pigment,air,haze);
-     float alpha=opacityInk*mask*edge*(1.-.55*cloud);
+     float alpha=min(1.,opacityInk*(1.+.13*upper))*mask*edge*(1.-.55*cloud*(1.-.42*upper));
      gl_FragColor=vec4(c,alpha);
      #include <colorspace_fragment>
     }`});
