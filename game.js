@@ -48,7 +48,7 @@ import {createRiverbed} from './riverbed.js?v=10106';
 import {masonryBuilder} from './masonry.js?v=23';
 import {makeWallPlants} from './wallplants.js?v=91';
 import {SECTOR,SECTORS,ROUTE_LENGTH,RADIUS,K,mod,nearPeriod,routeDelta,yawFor,center,half,ringPoint,logicalPoint,bendStatic,repeatSector,placeRingObject,ringWater,createWaterDrawWindow,shapeSectorClone,lotusBasinWidth,baseHalf,baseCenter,straightReachShift} from './route.js?v=10005';
-import {createMorning} from './morning.js?v=10108';
+import {createMorning} from './morning.js?v=10112';
 import {localGust,windExposure,windFieldGLSL} from './wind-field.js?v=10105';
 import {createFloating,riverSurfaceHeight} from './floating.js?v=10105';
 import {createLotus} from './lotus.js?v=10106';
@@ -105,7 +105,8 @@ THREE.ShaderChunk.fog_vertex=THREE.ShaderChunk.fog_vertex.replace('vFogDepth = -
 THREE.ShaderChunk.fog_fragment=THREE.ShaderChunk.fog_fragment.replace('gl_FragColor.rgb = mix','fogFactor *= (1.0 - .52 * clamp(vInkHighClearance,0.,1.))*(1.0 - .15*clamp(vInkMapleLowRelief,0.,1.)*smoothstep(12.,28.,vFogDepth))*(1.-.20*clamp(vLakeUpperZone,0.,1.)*smoothstep(1.7,5.5,vLakeUpperHeight)*smoothstep(12.,32.,vFogDepth));\n gl_FragColor.rgb = mix');
 
 let renderer;try{renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});}catch(e){document.getElementById('load').innerHTML='<div class="error">無法啟動 3D 畫面<small>此瀏覽器尚未提供 WebGL 2。請在支援硬體加速的 Chrome、Safari 或 Edge 開啟。</small></div>';throw e}
-renderer.setPixelRatio(Math.min(devicePixelRatio,graphics.profile.pixel));renderer.setSize(innerWidth,innerHeight);
+function selectedRenderRatio(){const raw=document.documentElement.dataset.inkResolution,scale=Number(raw),manual=raw&&raw!=='auto'&&Number.isFinite(scale)&&scale>=.5&&scale<=1;const pixel=manual?devicePixelRatio*scale:Math.min(devicePixelRatio,graphics.pixel);return Math.min(pixel,renderer.capabilities.maxTextureSize/Math.max(1,innerWidth),renderer.capabilities.maxTextureSize/Math.max(1,innerHeight));}
+renderer.setPixelRatio(selectedRenderRatio());renderer.setSize(innerWidth,innerHeight);
 renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.77;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;
 $('view').appendChild(renderer.domElement);
 const camera=new THREE.PerspectiveCamera(57,innerWidth/innerHeight,.12,1700);
@@ -4176,6 +4177,8 @@ function updateTreeBirdThreats(t,s){
 let s=0,offset=0,speed=0,lateral=0,score=0,trip=0,missed=0,lateStops=0,aboard=false,paused=false,ended=false,last=performance.now(),t=0,near=null;
 let titleMode=true, titlePlan=titleCruise();
 const keys=new Set();
+window.addEventListener('inkriver:suspend',e=>{keys.clear();riverSound.pause(!!e.detail||paused);});
+window.addEventListener('inkriver:ambient',e=>{keys.clear();if(e.detail&&titleMode)riverSound.start();});
 function notify(msg){if(titleMode)return;$('toast').textContent=msg;$('toast').style.opacity=1;clearTimeout(notify.timer);notify.timer=setTimeout(()=>$('toast').style.opacity=0,2400)}
 function updateTask(){
  const target=dockAt(targetIndex(trip,aboard,lateStops));dockMarkers.forEach((sp,i)=>{for(const mat of sp.userData.nameMaterials)mat.emissiveIntensity=i===target.physical?1.02:.58;});
@@ -4232,7 +4235,7 @@ function cameraDesired(s,offset){
 
 let lastPlantTick=-100,lastFishTick=-100,lastAudioTick=-100,lastHudTick=-100;
 function reflectResize(){const target=water.getRenderTarget();const p=graphics.profile,scale=Math.min(1,graphics.pixel/p.pixel);target.setSize(Math.max(256,Math.min(1280,Math.round(innerWidth*p.reflection*scale))),Math.max(192,Math.min(800,Math.round(innerHeight*p.reflection*scale))));}
-function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);riverbed.resize(innerWidth,innerHeight);morning.resize(innerWidth,innerHeight);reflectResize();}
+function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();const pixel=selectedRenderRatio();if(renderer.getPixelRatio()!==pixel)renderer.setPixelRatio(pixel);renderer.setSize(innerWidth,innerHeight);riverbed.resize(innerWidth,innerHeight);morning.resize(innerWidth,innerHeight);reflectResize();}
 function applyEffects(){
  water.material.uniforms.reflectionEnabled.value=effects.reflection?1:0;
  water.material.uniforms.softShadows.value=effects.softShadows?1:0;
@@ -4248,7 +4251,7 @@ $('effectClose').onclick=()=>{$('effectPanel').hidden=true;$('effectsToggle').se
 for(const input of $('effectPanel').querySelectorAll('input[data-effect]'))input.addEventListener('change',()=>{effects[input.dataset.effect]=input.checked;applyEffects();});
 $('effectRestore').onclick=()=>{for(const k of Object.keys(effects))effects[k]=true;applyEffects();};
 function applyGraphics(){
- const p=graphics.profile;renderer.setPixelRatio(Math.min(devicePixelRatio,graphics.pixel));
+ const p=graphics.profile;renderer.setPixelRatio(selectedRenderRatio());
  water.material.uniforms.shadowSamples.value=p.shadowSamples;
  morning.setQuality(p);riverbed.setQuality(p);lotus.setQuality(p);reflectResize();
  const name=graphics.mode==='auto'?'自動 · '+p.name:p.name;
@@ -4258,7 +4261,7 @@ $('qualityToggle').onclick=()=>{const list=['auto','high','balanced','low'],next
 addEventListener('resize',resize);
 
 function frame(now){requestAnimationFrame(frame);const raw=now-last,dt=Math.max(0,Math.min(.065,raw/1000));last=now;
- if(document.hidden)return;
+ if(document.hidden||document.documentElement.classList.contains('ink-window-suspended'))return;
  if(graphics.observe(raw,now,regionAt(s)))applyGraphics();
  const frameStart=performance.now();
 
@@ -4442,5 +4445,5 @@ reflectedLight.indirectDiffuse += material.diffuseColor*${stoneReceiver?"reflect
 });
 const willowBudget=createWillowBudget(scene,willowLeafMaterial,willowTwigMaterial);scene.updateMatrixWorld(true);const mirrorOriginal=water.onBeforeRender;water.onBeforeRender=(...args)=>effects.reflection?willowBudget.reflection(()=>mirrorOriginal.apply(water,args)):undefined;
 const gpuMonitor=createGpuMonitor(renderer.getContext(),perfDisplay);if(perfDisplay)renderer.info.autoReset=false;
-applyEffects();applyGraphics();if(perfDisplay)$('perfPanel').hidden=false;updateTask();$('load').style.display='none';$('titleScreen').hidden=false;riverSound.start();syncTitleAudio();setInterval(syncTitleAudio,700);requestAnimationFrame(frame);
+applyEffects();applyGraphics();if(perfDisplay)$('perfPanel').hidden=false;updateTask();$('load').style.display='none';$('titleScreen').hidden=false;riverSound.start();if(document.documentElement.classList.contains('ink-window-suspended'))riverSound.pause(true);syncTitleAudio();setInterval(syncTitleAudio,700);requestAnimationFrame(frame);
 window.__boatGame={state:()=>({s,performance:{...graphics.stats(),effects:{...effects},cpu:{...perfTimes},gpuMs:gpuMonitor.ms,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,willow:willowBudget.stats(),pixel:renderer.getPixelRatio(),waterTriangles:drawnWaterTriangles,fullWaterTriangles:waterWindow.fullTriangles},wind:{gust:windGust.value,exposure:windExposure(s)},titleMode,autopilot:titleMode,titlePlan:{...titlePlan},mountains:farMountains.stats,weather:{...drizzle.stats(),umbrellas:umbrellaCount,landCapeCount,oldTownRainWalkers:oldTownRainWalkers.length,rainCapeCrew:traffic.filter(b=>b.npcRainCape?.visible).length},wildlife:{frogs:pondFrogs.stats(),...dragonflies.stats(),butterflies:butterflies.stats(),...surfaceFish.stats(),fishRippleCount,smallBirds:treeBirds.stats(),kingfishers:kingfishers.stats()},audio:riverSound.stats(),camera:{...cameraSafety,wideRouteFollow:true,farClip:camera.far},leafImpacts,settledLeaves:{total:settledCount,visible:settledMeshes.reduce((n,o)=>n+o.count,0),falling:fallingMeshes.reduce((n,o)=>n+o.count,0),species:leafGeos.length,bySpecies:fallingMeshes.map(o=>o.count),totalBySpecies:leafSpeciesDrops.slice(),peachDriftPetals:peachSurfacePetals.count,treeSources:emitters.length,canopyReleasePoints:emitters.reduce((n,e)=>n+(e.canopy?.length||0),0),overWaterReleasePoints:emitters.reduce((n,e)=>n+(e.canopy?.filter(p=>p.waterward).length||0),0),independentTreeClocks:true,targetPerSecond:9,peachTargetPerSecond:22,gust:windGust.value},splash:{bankImpacts:bankSpray.stats(),spray:splashCount,drips:dripCount,impacts:dropImpacts,paddle:{...paddleStats,underwater:{...wetPaddleStats}}},lighting:{...morning.stats,stableDirectRendering:airProfile.reduced,atmosphere:airProfile,bakedSelfOcclusion:true,stableHumanProbes:stableHumanProbes.length,localLanternLights:lanternLights.length,shadowResolution:sun.shadow.mapSize.x,texelStableShadows:true,dynamicCastShadows:true,waterProjectedShadows:true},lap:Math.floor(s/ROUTE_LENGTH)+1,district:districts[regionAt(s)],route:{...routeStats,reaches:REACHES,marketStretch,waterMarket:{boats:waterMarketPlan.length,customerBoats:marketCustomerPlan.length,wares:MARKET_WARES},hydrangeaStretch,magnolia: magnoliaGrove.userData,natural:{willowSlabCount,willowGrassClumps,reedCount,reedEdgeCount,islandReedCount,farReedCount,marshIslets:marshIslets.length,marshWalks:marshWalks.length,walkPlanks,cranes:cranes.length,fishermen:naturalFishermen.length,carriages:carriages.length},lotusTower:true,lotusTowerHeight:lotusTower.userData.lotusPagodaHeight,lotusTowerAt:LOTUS_PAGODA_S,pagodaAccess:lotusTower.userData.pagodaAccess,lotusBridgeAt:LOTUS_BRIDGE_S,bridgeTypes:bridgePlatforms.map(b=>b.kind),templeReach:{start:350,end:450,station:397,buildings:riversideTempleCampus.length},straightReaches:[{start:SECTOR+20,end:SECTOR+91},{start:5*SECTOR+20,end:5*SECTOR+91}],lotusBasin:{length:290,maxWidth:2*half(940),station:"荷花池"}},offset,speed,score,trip,missed,lateStops,aboard,near:near?.index??null,loaded:true,fluid:fluid.stats(),models:{roles:humanRoleStats,independentNpcArms:!!npcTang?.userData.independentNpcArms,independentNpcCrewArms:!!npcWorkerTang?.userData.independentNpcArms,rigged:!!rowerRig.bones,player:rowerRig.gender,maleCrew:traffic.filter(b=>b.rigInfo.gender==='man').length,seatedCrew:traffic.filter(b=>b.seatedCrew).length,femaleCrew:traffic.filter(b=>b.rigInfo.gender==='woman').length,shortSleeves:traffic.filter(b=>b.rigInfo.shortSleeves).length,idleRigs:dockIdle.filter(q=>q.bones).length+townPeople.filter(q=>q.rig.bones).length,bridgePedestrians:bridgeWalkers.length,bridgeWalkersVisible},traffic:traffic.length,moored:traffic.filter(b=>b.moored).length,autumnTemple:true,moving:traffic.filter(b=>!b.moored).length,settlement:settlementStats,architecture:{...architectureStats,willowSoftPassage:false,willowFreeSway:true,willowTipClearanceMetres:[1.5,2.0],referenceWillow:{s:referenceWillow.s,off:referenceWillow.off,leafBlades:referenceWillow.leafBlades,twigs:referenceWillow.twigs,mirrored:true}},fisher:fisherStats,surface:{...floating.stats,...lotus.stats},riverbed:riverbed.stats()}),reset,interact:doInteract};

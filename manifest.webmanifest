@@ -1,0 +1,16 @@
+{
+ "id": "./",
+ "name": "墨舟・江南水鄉 | Ink & River",
+ "short_name": "墨舟",
+ "description": "江南水墨風景划船巡航遊戲",
+ "lang": "zh-Hant",
+ "start_url": "./?window=1",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#eeeade",
+ "theme_color": "#354e46",
+ "icons": [
+  {"src":"./ink-icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},
+  {"src":"./ink-icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}
+ ]
+}

@@ -331,7 +331,7 @@ ${riverMaskGLSL}
  const fxScene=new THREE.Scene(),fxCam=new THREE.OrthographicCamera(-1,1,1,-1,0,2),quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),scattering);quad.frustumCulled=false;fxScene.add(quad);
  let shaftsEnabled=true,bloomEnabled=true;const setEffects=e=>{shaftsEnabled=e.shafts!==false;bloomEnabled=e.bloom!==false;composite.uniforms.shaftEnabled.value=shaftsEnabled?1:0;composite.uniforms.bloomEnabled.value=bloomEnabled?1:0;};
  let scale=.46;const resize=(w,h)=>{
-  const pixel=Math.min(renderer.getPixelRatio?.()??1,1.35),rw=Math.max(320,Math.floor(w*pixel)),rh=Math.max(240,Math.floor(h*pixel));
+  const pixel=document.documentElement.dataset.inkResolution&&document.documentElement.dataset.inkResolution!=='auto'?renderer.getPixelRatio():Math.min(renderer.getPixelRatio?.()??1,1.35),rw=Math.max(320,Math.floor(w*pixel)),rh=Math.max(240,Math.floor(h*pixel));
   target.setSize(rw,rh);bloomA.setSize(Math.max(96,Math.round(rw*.23)),Math.max(72,Math.round(rh*.23)));bloomB.setSize(bloomA.width,bloomA.height);brightSeed.setSize(bloomA.width,bloomA.height);glareTarget.setSize(bloomA.width,bloomA.height);glare.uniforms.scenePixel.value.set(1/rw,1/rh);bright.uniforms.texel.value.set(1/rw,1/rh);scatter.setSize(Math.max(160,Math.round(rw*scale)),Math.max(120,Math.round(rh*scale)));
   composite.uniforms.lightPixel.value.set(1/scatter.width,1/scatter.height);composite.uniforms.scenePixel.value.set(1/rw,1/rh);
  };
