@@ -9,16 +9,16 @@ export function makeMiscanthusAtlas(){
  for(let k=0;k<42;k++){c.strokeStyle=k%3?'rgba(142,129,85,.12)':'rgba(255,255,255,.54)';c.lineWidth=.6+r()*1.9;const x=17+r()*90;c.beginPath();c.moveTo(x,0);c.lineTo(x+3*(r()-.5),512);c.stroke();}
  // A plume is a branched, tapering spray of seeds, not a solid pale shape.
  for(let j=0;j<188;j++){const t=.035+.94*r(),y=480-445*t,wd=145*Math.pow(Math.sin(Math.PI*t),.72)*(.78+.22*(1-t)),dir=j%2?1:-1,len=wd*(.25+.78*r()),tipX=320+dir*len,tipY=y-(15+41*r())*(1-t*.55);
-  const col=j%5===0?'190,167,126':j%3===0?'226,209,176':'252,245,226';
+  const col=j%5===0?'180,181,170':j%3===0?'223,224,215':'249,249,243';
   c.strokeStyle='rgba('+col+','+(.38+.35*r())+')';c.lineWidth=.55+1.3*r();c.beginPath();c.moveTo(320+dir*r()*8,y+14);c.quadraticCurveTo(320+dir*len*.54,y-7,tipX,tipY);c.stroke();
   for(let k=0;k<7;k++){const f=.27+k*.10,xx=320+dir*len*f,yy=y+(tipY-y)*f,reach=7+15*r();c.strokeStyle='rgba('+col+','+(.35+.53*r())+')';c.lineWidth=.65+r();c.beginPath();c.moveTo(xx,yy);c.quadraticCurveTo(xx+dir*reach*.45,yy-3,xx+dir*reach,yy-9-12*r());c.stroke();
    c.fillStyle='rgba('+col+',.76)';c.beginPath();c.ellipse(xx+dir*reach*.55,yy-6,1.1+r()*1.5,2.4+r()*2.8,dir*.54,0,TAU);c.fill();
    // Hair-like awns extend beyond each individual seed. Their alpha fades
    // toward a genuinely tapered end, leaving fine open spaces between strands.
-   for(let h=0;h<4;h++){const x0=xx+dir*reach*(.45+.30*fuzz()),y0=yy-6-fuzz()*3,a=dir*(.38+.64*fuzz()),length=6+16*fuzz(),dx=dir*length*(.34+.66*fuzz()),dy=-length*(.21+.85*fuzz());const grad=c.createLinearGradient(x0,y0,x0+dx,y0+dy);grad.addColorStop(0,'rgba(246,235,210,.54)');grad.addColorStop(.58,'rgba(255,250,232,.40)');grad.addColorStop(1,'rgba(255,250,232,0)');c.strokeStyle=grad;c.lineWidth=.35+.40*fuzz();c.beginPath();c.moveTo(x0,y0);c.quadraticCurveTo(x0+dx*.44+a,y0+dy*.36,x0+dx,y0+dy);c.stroke();}
+   for(let h=0;h<4;h++){const x0=xx+dir*reach*(.45+.30*fuzz()),y0=yy-6-fuzz()*3,a=dir*(.38+.64*fuzz()),length=6+16*fuzz(),dx=dir*length*(.34+.66*fuzz()),dy=-length*(.21+.85*fuzz());const grad=c.createLinearGradient(x0,y0,x0+dx,y0+dy);grad.addColorStop(0,'rgba(239,242,235,.54)');grad.addColorStop(.58,'rgba(251,251,247,.40)');grad.addColorStop(1,'rgba(251,251,247,0)');c.strokeStyle=grad;c.lineWidth=.35+.40*fuzz();c.beginPath();c.moveTo(x0,y0);c.quadraticCurveTo(x0+dx*.44+a,y0+dy*.36,x0+dx,y0+dy);c.stroke();}
 }
  }
- c.strokeStyle='rgba(188,163,119,.82)';c.lineWidth=2;c.beginPath();c.moveTo(319,497);c.quadraticCurveTo(324,280,319,20);c.stroke();
+ c.strokeStyle='rgba(169,169,151,.82)';c.lineWidth=2;c.beginPath();c.moveTo(319,497);c.quadraticCurveTo(324,280,319,20);c.stroke();
  const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;return tex;
 }
 export function makeMiscanthus(coarse=false,far=false){
@@ -28,15 +28,15 @@ export function makeMiscanthus(coarse=false,far=false){
   for(const [pt,w,v] of [[a,widthA,0],[b,widthB,1]])for(const sign of [-1,1])vertex(pt.clone().addScaledVector(ort,sign*w*.5),col,sign<0?.05:.20,v);I.push(n,n+2,n+1,n+1,n+2,n+3);}
  let tuftLeaves=0,plumes=0;
  for(let i=0;i<(far?3:coarse?10:22);i++){const a=rg(0,TAU),h=rg(.58,1.35),bend=rg(.32,.86),root=V(rg(-.15,.15),0,rg(-.15,.15)),col=new THREE.Color(['#8b8650','#aaa16b','#a8a16c','#777a46','#c2ad79'][i%5]);let prev=root;
-  const N=far?3:coarse?5:8;for(let j=1;j<=N;j++){const t=j/N,v=root.clone().add(V(Math.cos(a)*bend*t*t,h*(t-.42*t*t*t),Math.sin(a)*bend*t*t));ribbon(prev,v,.037*(1-(j-1)/N*.88),.037*(1-t*.94),col);prev=v;}tuftLeaves++;
+  const N=far?2:coarse?5:8;for(let j=1;j<=N;j++){const t=j/N,v=root.clone().add(V(Math.cos(a)*bend*t*t,h*(t-.42*t*t*t),Math.sin(a)*bend*t*t));ribbon(prev,v,.037*(1-(j-1)/N*.88),.037*(1-t*.94),col);prev=v;}tuftLeaves++;
  }
  for(let i=0;i<(far?3:coarse?5:8);i++){const a=rg(0,TAU),h=rg(1.16,1.90),bend=rg(.14,.52),root=V(rg(-.20,.20),0,rg(-.20,.20)),col=new THREE.Color('#bca77a');
-  const stem=t=>root.clone().add(V(Math.cos(a)*bend*t*t,h*t,Math.sin(a)*bend*t*t));const N=far?3:coarse?5:8;for(let j=0;j<N;j++)ribbon(stem(j/N),stem((j+1)/N),.010*(1-j/N*.27),.008,col);
-  const base=stem(.82),L=rg(.36,.56),lean=rg(.18,.38),headColor=new THREE.Color(['#fff4dd','#f8e9d0','#e8d8b9','#fffae9'][i%4]),spread=rg(.26,.39);
+  const stem=t=>root.clone().add(V(Math.cos(a)*bend*t*t,h*t,Math.sin(a)*bend*t*t));const N=far?1:coarse?5:8;for(let j=0;j<N;j++)ribbon(stem(j/N),stem((j+1)/N),.010*(1-j/N*.27),.008,col);
+  const base=stem(.82),L=rg(.36,.56),lean=rg(.18,.38),headColor=new THREE.Color(['#f7f7ef','#e9ebe4','#dce0d6','#fbfbf5'][i%4]),spread=rg(.26,.39);
   const axis=t=>base.clone().add(V(Math.cos(a)*lean*t*t,L*(t-.18*t*t),Math.sin(a)*lean*t*t));
   // Multiple curved, intersecting surfaces make a volumetric conical
   // panicle; each has actual fine alpha-masked hairs and spikelet texture.
-  const nplanes=far?2:coarse?3:4,rows=far?3:5;
+  const nplanes=far?2:coarse?3:4,rows=far?2:5;
   for(let k=0;k<nplanes;k++){const phi=a+k*Math.PI/nplanes,dir=V(Math.cos(phi),0,Math.sin(phi)),n=P.length/3;
    for(let j=0;j<=rows;j++){const t=j/rows,p=axis(t),w=spread*.52;
     for(const sign of [-1,1])vertex(p.clone().addScaledVector(dir,sign*w).add(V(0,0,0)),headColor,sign<0?.257:.994,t*.98+.01,1);
@@ -44,7 +44,7 @@ export function makeMiscanthus(coarse=false,far=false){
    }
   }
   // The rachis and a few thin three-dimensional branches are still real wood.
-  for(let j=0;j<4;j++)ribbon(axis(j/4),axis((j+1)/4),.006,.003,col);
+  if(!far)for(let j=0;j<4;j++)ribbon(axis(j/4),axis((j+1)/4),.006,.003,col);
   if(!far)for(let j=0;j<(coarse?4:7);j++){const t=.11+j*.105,phi=j*2.39996+rg(-.25,.25),p=axis(t),w=spread*.29*Math.sin(t*Math.PI);ribbon(p,p.clone().add(V(Math.cos(phi)*w,.05,Math.sin(phi)*w)),.003,.0017,col);}
   plumes++;
  }
@@ -54,9 +54,9 @@ export function makeMiscanthus(coarse=false,far=false){
 // small silvery seed clusters viewed at landscape scale.
 export function makeMarshGroundTexture(){
  const cv=document.createElement('canvas');cv.width=cv.height=512;const c=cv.getContext('2d'),r=makeRng(60771),im=c.createImageData(512,512);
- for(let y=0;y<512;y++)for(let x=0;x<512;x++){const f=.5+.18*Math.sin(x*TAU/512*2+y*TAU/512)+.14*Math.cos(x*TAU/512-y*TAU/512*3)+.11*Math.sin(x*TAU/512*7+y*TAU/512*11),g=.90+.2*r(),i=(y*512+x)*4;im.data[i]=(128+46*f)*g;im.data[i+1]=(119+38*f)*g;im.data[i+2]=(77+37*f)*g;im.data[i+3]=255;}c.putImageData(im,0,0);
+ for(let y=0;y<512;y++)for(let x=0;x<512;x++){const f=.5+.18*Math.sin(x*TAU/512*2+y*TAU/512)+.14*Math.cos(x*TAU/512-y*TAU/512*3)+.11*Math.sin(x*TAU/512*7+y*TAU/512*11),g=.90+.2*r(),i=(y*512+x)*4;im.data[i]=(174+44*f)*g;im.data[i+1]=(170+43*f)*g;im.data[i+2]=(150+42*f)*g;im.data[i+3]=255;}c.putImageData(im,0,0);
  const repeat=(x,y,f)=>{for(const dx of [-512,0,512])for(const dy of [-512,0,512])if(x+dx>-48&&x+dx<560&&y+dy>-48&&y+dy<560)f(x+dx,y+dy);};
- for(let i=0;i<14300;i++){const x=r()*512,y=r()*512,a=r()*TAU,L=4+19*r(),bright=r(),clr=bright<.21?'rgba(83,82,50,.40)':bright<.67?'rgba(185,169,108,.56)':'rgba(233,218,173,.70)';repeat(x,y,(X,Y)=>{c.strokeStyle=clr;c.lineWidth=.45+1.1*r();c.beginPath();c.moveTo(X,Y);c.quadraticCurveTo(X+Math.cos(a)*L*.53,Y+Math.sin(a)*L*.33,X+Math.cos(a)*L,Y+Math.sin(a)*L);c.stroke();});}
- for(let i=0;i<1200;i++){const x=r()*512,y=r()*512,a=r()*TAU,L=2+r()*6;repeat(x,y,(X,Y)=>{c.fillStyle=i%3?'rgba(243,231,199,.66)':'rgba(214,195,149,.70)';c.save();c.translate(X,Y);c.rotate(a);c.beginPath();c.ellipse(0,0,L,1.0+r()*1.2,0,0,TAU);c.fill();c.restore();});}
+ for(let i=0;i<14300;i++){const x=r()*512,y=r()*512,a=r()*TAU,L=4+19*r(),bright=r(),clr=bright<.21?'rgba(105,107,88,.36)':bright<.67?'rgba(211,208,190,.58)':'rgba(243,242,229,.73)';repeat(x,y,(X,Y)=>{c.strokeStyle=clr;c.lineWidth=.45+1.1*r();c.beginPath();c.moveTo(X,Y);c.quadraticCurveTo(X+Math.cos(a)*L*.53,Y+Math.sin(a)*L*.33,X+Math.cos(a)*L,Y+Math.sin(a)*L);c.stroke();});}
+ for(let i=0;i<3600;i++){const x=r()*512,y=r()*512,a=r()*TAU,L=2+r()*6;repeat(x,y,(X,Y)=>{c.fillStyle=i%3?'rgba(250,248,236,.70)':'rgba(224,220,203,.68)';c.save();c.translate(X,Y);c.rotate(a);c.beginPath();c.ellipse(0,0,L,1.0+r()*1.2,0,0,TAU);c.fill();c.restore();});}
  const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.anisotropy=4;return tex;
 }

@@ -85,8 +85,17 @@ ${riverMaskGLSL}
    float brightness=clamp(sunPower/2.52,0.,1.30)*reachGain;
    gl_FragColor=vec4(tint*min((direct*.88+reflected)*brightness,.33),dist/64.);
   }`});
- const bright=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,toneMapped:false,uniforms:{source:{value:target.texture},texel:{value:new THREE.Vector2(1,1)},hdr:{value:hdr?1:0}},vertexShader:quadVS,fragmentShader:`varying vec2 vUv;uniform sampler2D source;uniform vec2 texel;uniform float hdr;
+ const bright=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,toneMapped:false,uniforms:{source:{value:target.texture},depthTex:{value:target.depthTexture},invProj:{value:invProj},cameraWorld:{value:cameraWorld},texel:{value:new THREE.Vector2(1,1)},hdr:{value:hdr?1:0}},vertexShader:quadVS,fragmentShader:`varying vec2 vUv;uniform sampler2D source,depthTex;uniform mat4 invProj,cameraWorld;uniform vec2 texel;uniform float hdr;
  vec3 extract(vec3 c){float peak=max(max(c.r,c.g),c.b),threshold=mix(.80,.97,hdr);float weight=smoothstep(threshold,threshold+.32,peak);return min(c,vec3(3.))*weight*min(1.,max(0.,peak-threshold+.15));}
+ float waterSpark(vec2 uv){
+  // All non-water alpha (grass coverage, insects, rain) must be ignored.
+  // Otherwise a pale cutout is accidentally expanded as a golden sun flare.
+  float d=texture2D(depthTex,uv).r;
+  vec4 view=invProj*vec4(uv*2.-1.,d*2.-1.,1.);
+  float h=(cameraWorld*vec4(view.xyz/view.w,1.)).y;
+  float waterBand=smoothstep(-.32,-.11,h)*(1.-smoothstep(.10,.34,h));
+  return waterBand*(1.-texture2D(source,uv).a);
+ }
  void main(){
  // Extract individual luminous pixels BEFORE downsampling. Otherwise small
  // glitter cores average with green water and disappear below threshold.
@@ -96,11 +105,11 @@ ${riverMaskGLSL}
  c+=extract(texture2D(source,vUv+texel*vec2(-1.,1.)).rgb)*.18;
  c+=extract(texture2D(source,vUv+texel*vec2(1.,1.)).rgb)*.18;
  // Water writes a hint only for its sparse, directly lit glints.
- float spark=1.-texture2D(source,vUv).a;
- spark=max(spark,1.-texture2D(source,vUv+texel*vec2(-1.,-1.)).a);
- spark=max(spark,1.-texture2D(source,vUv+texel*vec2(1.,-1.)).a);
- spark=max(spark,1.-texture2D(source,vUv+texel*vec2(-1.,1.)).a);
- spark=max(spark,1.-texture2D(source,vUv+texel*vec2(1.,1.)).a);
+ float spark=waterSpark(vUv);
+ spark=max(spark,waterSpark(vUv+texel*vec2(-1.,-1.)));
+ spark=max(spark,waterSpark(vUv+texel*vec2(1.,-1.)));
+ spark=max(spark,waterSpark(vUv+texel*vec2(-1.,1.)));
+ spark=max(spark,waterSpark(vUv+texel*vec2(1.,1.)));
  gl_FragColor=vec4(c,smoothstep(.05,.95,spark));}`});
  const blur=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,toneMapped:false,uniforms:{source:{value:null},direction:{value:new THREE.Vector2()}},vertexShader:quadVS,fragmentShader:`varying vec2 vUv;uniform sampler2D source;uniform vec2 direction;
  void main(){vec3 c=texture2D(source,vUv).rgb*.204164;for(int i=1;i<=5;i++){float n=float(i);float w=exp(-.115*n*n)*.119;c+=(texture2D(source,vUv+direction*n).rgb+texture2D(source,vUv-direction*n).rgb)*w;}gl_FragColor=vec4(c,1.);}`});

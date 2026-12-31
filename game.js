@@ -1,3 +1,4 @@
+import {retargetSeatedLegs,SEATED_LIFT} from './seated-rower.js?v=10003';
 import {titleCruise} from './title-cruise.js?v=10001';
 import {waterCausticGLSL} from './water-caustic.js?v=9955';
 import {sunVisibilityGLSL,riverMaskGLSL,dawnZoneGLSL} from './sun-visibility.js?v=9943';
@@ -8,12 +9,12 @@ import {makeRoofContact,makeRoofFascia} from './roof-join.js?v=9928';
 import {repairNpcMale} from './npc-arms.js?v=9953';
 import {CITY_GATE_S,CITY_GATE_NAME,watergateProfile,watergateCeiling,watergateLimit,watergateSafeOffset,makeWatergateWall,makeWatergateFacing} from './city-watergate.js?v=9959';
 import {makeCrenellatedParapet} from './rampart.js?v=9925';
-import {makeMiscanthus,makeMiscanthusAtlas,makeMarshGroundTexture} from './miscanthus.js?v=9931';
+import {makeMiscanthus,makeMiscanthusAtlas,makeMarshGroundTexture} from './miscanthus.js?v=10002';
 import {LOTUS_BRIDGE_ANGLE,lotusWingPlan,lotusBridgeDistance,LOTUS_PAGODA_ENTRY,pagodaEntryPlan} from './lotus-bridge-plan.js?v=9922';
 import {createButterflies} from './butterflies.js?v=9912';
 import {createDistantFlocks} from './distant-birds.js?v=995';
 import {makeChestnutRosette} from './water-chestnut.js?v=993';
-import {createCrane,poseCrane,setCraneFeatherMaps} from './crane.js?v=9931';
+import {createCrane,poseCrane,setCraneFeatherMaps} from './crane.js?v=10002';
 import {createKingfishers} from './kingfisher.js?v=9923';
 import {makeWaterMarketPlan,marketTrafficLane,MARKET_WARES,makeMarketCustomers,marketCustomerMotion} from './water-market.js?v=9916';
 import {characterLightChunk,humanLightGLSL} from './human-light.js?v=9955';
@@ -44,7 +45,7 @@ import {createRiverbed} from './riverbed.js?v=9921';
 import {masonryBuilder} from './masonry.js?v=23';
 import {makeWallPlants} from './wallplants.js?v=91';
 import {SECTOR,SECTORS,ROUTE_LENGTH,RADIUS,K,mod,nearPeriod,routeDelta,yawFor,center,half,ringPoint,logicalPoint,bendStatic,repeatSector,placeRingObject,ringWater,shapeSectorClone,lotusBasinWidth,baseHalf,baseCenter,straightReachShift} from './route.js?v=995';
-import {createMorning} from './morning.js?v=9960';
+import {createMorning} from './morning.js?v=10002';
 import {createFloating,riverSurfaceHeight} from './floating.js?v=65';
 import {createLotus} from './lotus.js?v=9916';
 import {RiverFluid} from './fluid.js';
@@ -866,7 +867,7 @@ function dressFisher(src,bones,palette,gender){
   clothRibbon(belt,[v3(.088,.005,-.187),v3(.035,-.07,-.193),v3(.022,-.161,-.187)],.054,sash);bind(belt,bones.Pelvis);fisherStats.sashes++;
   // Tapered wraps around each lower trouser cuff; shoes and face remain the original scan.
   for(const sign of [-1,1]){
-   const cuff=fabricBand(src,sign*.117,.235,-.054,.080,.075,.105,cloth,4);bind(cuff,bones.Pelvis);
+   const cuff=fabricBand(src,sign*.117,.235,-.054,.080,.075,.105,cloth,4);cuff.userData.lowerTrouserCuff=true;bind(cuff,bones.Pelvis);
   }
  }else{
   const belt=fabricBand(src,0,.99,-.015,.168,.123,.078,sash,5);bind(belt,bones.Pelvis);fisherStats.sashes++;
@@ -2153,12 +2154,21 @@ function naturalBankY(ss,side,d){
  return y;
 }
 const marshGroundMap=makeMarshGroundTexture(),marshGroundMat=new THREE.MeshStandardMaterial({vertexColors:true,map:marshGroundMap,bumpMap:marshGroundMap,bumpScale:.055,side:THREE.DoubleSide,roughness:.96});
+// Upland meadow is a broad silvery seed-head carpet beneath the fine
+// real tufts. Wind translates long, gently curved bands of tone, rather
+// than making the ground itself move or glow.
+marshGroundMat.onBeforeCompile=sh=>{
+ sh.uniforms.marshWind=windClock;sh.uniforms.marshGust=windGust;
+ sh.fragmentShader='uniform float marshWind,marshGust;\n'+sh.fragmentShader;
+ sh.fragmentShader=sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n float meadow=smoothstep(3.3,5.8,vMapUv.y);float band=sin(vMapUv.x*1.74+vMapUv.y*.82+sin(vMapUv.y*.62)*.9-marshWind*.70);float ripple=.5+.5*band;float grain=.5+.5*sin(vMapUv.x*4.4-vMapUv.y*3.5-marshWind*.63);diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*(.83+.15*ripple+.045*grain+.03*marshGust),meadow);');
+};marshGroundMat.customProgramCacheKey=()=> 'miscanthus-meadow-wave10002';
+
 function naturalBankSurface(start,end,side){
  const willowTurf=start===176,marshTurf=start===1539, P=[],C=[],UV=[],I=[],rows=Math.ceil((end-start)/.5),ds=[-2.45,-1.55,-.8,-.52,-.30,-.16,-.065,0,.45,1,1.7,2.5,3.5,4.8,6,7.75,9.4,12,15,19,24,32,44,65,74],N=ds.length;
  for(let j=0;j<=rows;j++){const ss=start+(end-start)*j/rows,f=naturalReach(ss);for(let i=0;i<N;i++){
   const d=ds[i],tongue=shoreTongue(ss,side,d);const off=d-tongue;
   const y=naturalBankY(ss,side,d)+(d>=7.75?.045:marshTurf&&d>=3.15&&ss<1964?.012:0),v=ringPoint(loc(ss,side*(half(ss)+off),y));P.push(...v.toArray());UV.push(ss*(willowTurf?.69:marshTurf?.43:.24),d*(willowTurf?.69:marshTurf?.43:.48));
-  const sand=shallowReach(ss),grass=new THREE.Color('#526c3d'),ochre=new THREE.Color('#93814c'),brown=new THREE.Color('#71604a'),grain=.85+.20*Math.sin(ss*.29+d*1.31)*Math.cos(ss*.64-d*.59);grass.lerp(ochre,sand*.67);if(willowReach(ss)>.01&&d>2){grass.lerp(new THREE.Color('#72784d'),.23+.22*Math.sin(ss*.71+d*1.6));}if(d<1.65)grass.lerp(brown,(1-Math.max(0,d)/1.65)*.70);if(d<.85)grass.lerp(new THREE.Color('#666b42'),(.36+.19*Math.sin(ss*1.19+d*3.8))*(1-clamp(d/.85,0,1))*(1-sand));grass.multiplyScalar(grain);if(willowTurf){const turf=new THREE.Color('#d5e1c3').lerp(new THREE.Color('#a19a7b'),.5+.45*Math.sin(ss*.28+d*.57)*Math.cos(ss*.17-d*.42));turf.multiplyScalar(.94+.13*Math.sin(ss*.63+d*1.7));grass.copy(turf);if(d<.6)grass.lerp(new THREE.Color('#aa9c79'),(1-clamp(d/.6,0,1))*.62);}if(marshTurf){grass.set('#e7dcb7').lerp(new THREE.Color('#b7a77c'),.30+.20*Math.sin(ss*.23+d*.51)*Math.cos(ss*.13-d*.62));if(d<1.5)grass.lerp(new THREE.Color('#827454'),(1-clamp(d/1.5,0,1))*.77);}C.push(grass.r,grass.g,grass.b);
+  const sand=shallowReach(ss),grass=new THREE.Color('#526c3d'),ochre=new THREE.Color('#93814c'),brown=new THREE.Color('#71604a'),grain=.85+.20*Math.sin(ss*.29+d*1.31)*Math.cos(ss*.64-d*.59);grass.lerp(ochre,sand*.67);if(willowReach(ss)>.01&&d>2){grass.lerp(new THREE.Color('#72784d'),.23+.22*Math.sin(ss*.71+d*1.6));}if(d<1.65)grass.lerp(brown,(1-Math.max(0,d)/1.65)*.70);if(d<.85)grass.lerp(new THREE.Color('#666b42'),(.36+.19*Math.sin(ss*1.19+d*3.8))*(1-clamp(d/.85,0,1))*(1-sand));grass.multiplyScalar(grain);if(willowTurf){const turf=new THREE.Color('#d5e1c3').lerp(new THREE.Color('#a19a7b'),.5+.45*Math.sin(ss*.28+d*.57)*Math.cos(ss*.17-d*.42));turf.multiplyScalar(.94+.13*Math.sin(ss*.63+d*1.7));grass.copy(turf);if(d<.6)grass.lerp(new THREE.Color('#aa9c79'),(1-clamp(d/.6,0,1))*.62);}if(marshTurf){grass.set('#e7dcb7').lerp(new THREE.Color('#b7a77c'),.30+.20*Math.sin(ss*.23+d*.51)*Math.cos(ss*.13-d*.62));grass.lerp(new THREE.Color('#f6f2e6').lerp(new THREE.Color('#c5c4b7'),.17+.18*Math.sin(ss*.34+d*.42)),smoothStepJS(6.0,12.5,d));if(d<1.5)grass.lerp(new THREE.Color('#827454'),(1-clamp(d/1.5,0,1))*.77);}C.push(grass.r,grass.g,grass.b);
   if(j<rows&&i<N-1){let a=j*N+i,b=a+N;I.push(a,b,a+1,b,b+1,a+1);}
  }}
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('color',new THREE.Float32BufferAttribute(C,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(UV,2));g.setIndex(I);g.computeVertexNormals();const o=new THREE.Mesh(g,willowTurf?willowTurfMat:marshTurf?marshGroundMat:new THREE.MeshStandardMaterial({vertexColors:true,map:groundPattern,bumpMap:groundPattern,bumpScale:.035,side:THREE.DoubleSide,roughness:1}));o.userData.shorelineType="soil";o.receiveShadow=true;scene.add(o);
@@ -2496,8 +2506,8 @@ function updateCarriages(t,viewer){
 
 // Miscanthus: arching grass blades and dense, fine branched silver panicles,
 // built as small true 3D tufts rather than white billboards.
-const reeds=makeMiscanthus(),reedAtlas=makeMiscanthusAtlas(),reedMat=new THREE.MeshStandardMaterial({vertexColors:true,map:reedAtlas,alphaTest:.13,alphaToCoverage:true,side:THREE.DoubleSide,roughness:.97,emissive:'#000000',emissiveIntensity:0});
-const reedDepth=new THREE.MeshDepthMaterial({map:reedAtlas,alphaTest:.18,depthPacking:THREE.RGBADepthPacking,side:THREE.DoubleSide});
+const reeds=makeMiscanthus(),reedAtlas=makeMiscanthusAtlas(),reedMat=new THREE.MeshStandardMaterial({vertexColors:true,map:reedAtlas,alphaTest:.21,alphaToCoverage:false,side:THREE.DoubleSide,roughness:.97,emissive:'#000000',emissiveIntensity:0});
+const reedDepth=new THREE.MeshDepthMaterial({map:reedAtlas,alphaTest:.21,depthPacking:THREE.RGBADepthPacking,side:THREE.DoubleSide});
 function reedWindShader(sh,depth=false){
  sh.uniforms.reedTime=windClock;sh.uniforms.reedGust=windGust;if(!depth)sh.uniforms.reedSun={value:SUN_DIR};
  sh.vertexShader='uniform float reedTime,reedGust; attribute float plume;'+(depth?'':'uniform vec3 reedSun; varying float reedSilk; varying float reedLight; varying float reedBacklight;')+'\n'+sh.vertexShader;
@@ -2514,10 +2524,11 @@ function reedWindShader(sh,depth=false){
  transformed.y-=h*.055*abs(bend);
  ${depth?'':'reedSilk=plume;reedLight=.5+.5*sin(reedTime*1.8+p.x*.31+p.z*.17+position.y*1.65);reedBacklight=pow(max(0.,dot(normalize(cameraPosition-p),-reedSun)),.65);'}
  `);
- if(!depth){sh.fragmentShader='varying float reedSilk; varying float reedLight; varying float reedBacklight;\n'+sh.fragmentShader;sh.fragmentShader=sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n float silkFringe=reedSilk*(1.-smoothstep(.18,.76,diffuseColor.a));diffuseColor.rgb*=1.0+reedSilk*(.015+.022*reedLight);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.65,.54,.36),silkFringe*.065);');sh.fragmentShader=sh.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n totalEmissiveRadiance*=0.;');}
+ if(!depth){sh.fragmentShader='varying float reedSilk; varying float reedLight; varying float reedBacklight;\n'+sh.fragmentShader;sh.fragmentShader=sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n float silkFringe=reedSilk*(1.-smoothstep(.18,.76,diffuseColor.a));diffuseColor.rgb*=mix(.84,.81,reedSilk);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.64,.65,.59),silkFringe*.065);');sh.fragmentShader=sh.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n totalEmissiveRadiance*=0.;');}
 }
-reedMat.onBeforeCompile=sh=>{reedWindShader(sh,false);sh.fragmentShader=sh.fragmentShader.replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n reflectedLight.directSpecular*=.38;reflectedLight.indirectSpecular*=.58;reflectedLight.directDiffuse*=.78;');};reedMat.customProgramCacheKey=()=> 'miscanthus-silk9957';
+reedMat.onBeforeCompile=sh=>{reedWindShader(sh,false);sh.fragmentShader=sh.fragmentShader.replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n reflectedLight.directSpecular*=.10;reflectedLight.indirectSpecular*=.24;reflectedLight.directDiffuse*=.68;reflectedLight.indirectDiffuse*=.75;');sh.fragmentShader=sh.fragmentShader.replace('#include <opaque_fragment>','float reedPeak=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b)); outgoingLight*=min(1.,.78/max(.001,reedPeak)); diffuseColor.a=1.;\n#include <opaque_fragment>');};reedMat.customProgramCacheKey=()=> 'miscanthus-matte10002';
 reedDepth.onBeforeCompile=sh=>reedWindShader(sh,true);reedDepth.customProgramCacheKey=()=> 'miscanthus-silk-depth9931';
+const farReedMat=reedMat.clone(),baseReedCompile=reedMat.onBeforeCompile;farReedMat.onBeforeCompile=sh=>{baseReedCompile.call(farReedMat,sh);sh.fragmentShader=sh.fragmentShader.replace('mix(.84,.81,reedSilk)','mix(.80,1.10,reedSilk)');};farReedMat.customProgramCacheKey=()=> 'silvery-far-meadow10002';
 const reedSources=[];
 const reedFields=[];let reedCount=0;
 for(let start=1560;start<1963;start+=28){const end=Math.min(1963,start+28),items=[];for(const side of [-1,1])for(let i=0;i<152;i++){const ss=start+(end-start)*rr(0,1);if(docks.some(d=>d.side===side&&Math.abs(d.s-ss)<4.8)||bridgeSites.some(b=>Math.abs(b-ss)<5.0))continue;const off=rr(.35,ss>1880?10.5:9.2),clustering=.5+.5*Math.sin(ss*.29+side+off*.63),fade=1-smoothStepJS(1954,1963,ss);if(rnd()>(.51+.44*clustering)*fade)continue;items.push({ss,side,off});}const m0=new THREE.InstancedMesh(reeds.g,reedMat,items.length),o=new THREE.Object3D();items.forEach((q,i)=>{o.position.copy(ringPoint(loc(q.ss,q.side*(half(q.ss)+q.off),naturalBankY(q.ss,q.side,q.off))));o.rotation.y=rr(0,TAU);const patch=.75+.55*(.5+.5*Math.sin(q.ss*.23+q.off*.43+q.side));o.scale.set(rr(.81,1.40),rr(.67,1.15)*patch,rr(.79,1.32));o.updateMatrix();m0.setMatrixAt(i,o.matrix);if(i%5===0)reedSources.push({s:q.ss,point:o.position.clone().add(v3(0,1.66*o.scale.y,0))});});m0.customDepthMaterial=reedDepth;m0.instanceMatrix.needsUpdate=true;m0.computeBoundingSphere();m0.castShadow=true;m0.receiveShadow=true;scene.add(m0);reedFields.push({o:m0,s:(start+end)*.5});reedCount+=items.length;}
@@ -2564,20 +2575,24 @@ let islandReedCount=0,walkPlanks=0;
  }
  seed=storedSeed;
 }
-// Far hills use painted miscanthus carpet plus occasional very cheap
-// silhouette tufts. Broad patches continue well beyond the near-bank grass.
+// The distant slope is an almost continuous meadow. Hundreds of small
+// seed crowns per section replace isolated oversized silhouettes.
 const farReedFields=[];let farReedCount=0;
 {
  const saved=seed,ob=new THREE.Object3D();
- for(const side of [-1,1])for(let from=1570;from<1959;from+=28){
-  const end=Math.min(1959,from+28),items=[];
-  for(let j=0;j<290;j++){
-   const ss=rr(from,end),off=rr(9.1,44.0),patch=.53+.25*Math.sin(ss*.17+off*.48+side)+.16*Math.cos(ss*.32-off*.58);
-   const density=patch*(1-.40*smoothStepJS(19,43,off));
-   if(rnd()>density)continue;items.push({ss,off});}
-  const o=new THREE.InstancedMesh(farReeds.g,reedMat,items.length);
-  items.forEach((q,i)=>{ob.position.copy(ringPoint(loc(q.ss,side*(half(q.ss)+q.off),naturalBankY(q.ss,side,q.off)+.045)));ob.rotation.y=rr(0,TAU);// Natural shorter upland growth, not oversized low-detail impostors.
-   const size=1-.22*smoothStepJS(13,42,q.off);ob.scale.set(rr(.82,1.18)*size,rr(.65,1.03)*size,rr(.82,1.18)*size);ob.updateMatrix();o.setMatrixAt(i,ob.matrix);});o.instanceMatrix.needsUpdate=true;o.computeBoundingSphere();o.receiveShadow=true;scene.add(o);farReedFields.push({o,s:(from+end)*.5});farReedCount+=items.length;
+ for(const side of [-1,1])for(let from=1563;from<1961;from+=28){
+  const end=Math.min(1961,from+28),items=[];
+  for(let ss0=from+.45;ss0<end;ss0+=1.20)for(let d0=8.7;d0<64;d0+=1.27){
+   const ss=clamp(ss0+rr(-.48,.48),from,end),off=d0+rr(-.48,.48);
+   const patch=.82+.12*Math.sin(ss*.21+off*.44+side)+.07*Math.cos(ss*.32-off*.58);
+   const density=patch*(1-.19*smoothStepJS(41,63,off));
+   if(rnd()>density)continue;items.push({ss,off});
+  }
+  const o=new THREE.InstancedMesh(farReeds.g,farReedMat,items.length);
+  items.forEach((q,i)=>{ob.position.copy(ringPoint(loc(q.ss,side*(half(q.ss)+q.off-shoreTongue(q.ss,side,q.off)),naturalBankY(q.ss,side,q.off)+.028)));ob.rotation.y=rr(0,TAU);
+   const size=1-.25*smoothStepJS(13,53,q.off),cluster=.93+.10*Math.sin(q.ss*.22+q.off*.46);
+   ob.scale.set(rr(.82,1.18)*size,rr(.49,.77)*size*cluster,rr(.82,1.18)*size);ob.updateMatrix();o.setMatrixAt(i,ob.matrix);});
+  o.instanceMatrix.needsUpdate=true;o.computeBoundingSphere();o.receiveShadow=true;scene.add(o);farReedFields.push({o,s:(from+end)*.5});farReedCount+=items.length;
  }seed=saved;
 }
 // Small local mats of native Trapa, away from the central navigation lane.
@@ -2785,7 +2800,7 @@ for(const [i,k] of [1,4,6,9,11,13,16,18,20,23].entries()){
  for(let j=0;j<num;j++){
   const other=marshIslets.filter(q=>Math.sign(q.x)===side&&q!==island&&Math.abs(q.s-island.s)<55).sort((a,b)=>Math.abs(a.s-island.s)-Math.abs(b.s-island.s))[0];
   const route=[choices[0],choices[1],other||choices[0],choices[2]].map((q,k)=>craneLanding(q,j,.35*Math.sin(k*1.9+i)));
-  const rig=createCrane(),p=rig.p;p.scale.setScalar(rr(1.47,1.64));scene.add(p);cranes.push({p,rig,s:island.s,route,phase:phase+j*.65,period:54+4*Math.sin(i*1.9),offset:j*.13});
+  const rig=createCrane(),p=rig.p;p.scale.setScalar(rr(1.47,1.64));scene.add(p);cranes.push({p,rig,s:island.s,route,phase:phase+j*1.35,posePhase:phase*.37+j*2.74,wingRate:j?1.67:1.43+.055*Math.sin(i*1.7),glideRate:j?.43:.58,flightHeight:j?4.1:4.85,period:54+4*Math.sin(i*1.9),offset:j*.13});
  }
 }
 function updateNatural(t,viewer){updateCarriages(t,viewer);distantFlocks.update(t,viewer);updateChestnuts(viewer,t);updatePlumeFluff(viewer,t);
@@ -2798,12 +2813,12 @@ function updateNatural(t,viewer){updateCarriages(t,viewer);distantFlocks.update(
   const dist=Math.abs(routeDelta(q.s,viewer));q.p.visible=dist<170;if(!q.p.visible)continue;
   const age=t+q.phase,cycle=Math.floor(age/q.period),time=mod(age,q.period),start=q.route[mod(cycle,q.route.length)],end=q.route[mod(cycle+1,q.route.length)],takeoff=q.period*.54,travel=q.period*.39,raw=clamp((time-takeoff)/travel,0,1),fly=raw>0&&raw<1;
   const ease=raw*raw*(3-2*raw),arc=Math.sin(Math.PI*raw),bend=(q.offset+.9)*Math.sin(Math.PI*ease),ss=start.s+(end.s-start.s)*ease+bend,off=start.off+(end.off-start.off)*ease,ground=start.ground+(end.ground-start.ground)*ease;
-  q.p.position.copy(ringPoint(loc(ss,off,ground+4.7*Math.pow(Math.max(0,arc),1.12))));
+  q.p.position.copy(ringPoint(loc(ss,off,ground+q.flightHeight*Math.pow(Math.max(0,arc),1.12)+.18*arc*Math.sin(t*.67+q.posePhase))));
   const nextHeading=yawFor(end.s)+end.side*PI/2,oldHeading=yawFor(start.s)+start.side*PI/2;
   const d=ringPoint(loc(end.s,end.off,end.ground)).sub(ringPoint(loc(start.s,start.off,start.ground))),flightYaw=Math.atan2(d.x,d.z);
   let heading=raw===1?nextHeading:oldHeading;
   if(fly){const launch=smoothStepJS(0,.13,raw),land=smoothStepJS(.83,1,raw);heading=oldHeading+Math.atan2(Math.sin(flightYaw-oldHeading),Math.cos(flightYaw-oldHeading))*launch;heading+=Math.atan2(Math.sin(nextHeading-heading),Math.cos(nextHeading-heading))*land;}
-  q.p.rotation.y=heading;poseCrane(q.rig,t,q.phase,raw);
+  q.p.rotation.y=heading;poseCrane(q.rig,t,q.posePhase,raw,q.wingRate,q.glideRate);
  }
 
 
@@ -3675,15 +3690,28 @@ function otherBoat(config,i){
  }
  let seatVisual=null;if(config.type===2){const seated=person(p,{},true,i%6,i%2?'man':'woman');seated.position.set(0,.18,-.42);seated.rotation.y=PI;seatedIdle(seated,i*1.32);seatVisual=seated;box(p,m.board,0,.51,-.19,width*.70,.15,.34);}
  const scull=npcScullLayout(length,width),driver=new THREE.Group();p.add(driver);driver.position.set(config.moored?0:scull.driver.x,.14,length*.31);driver.scale.setScalar(.85);const rigInfo=config.moored?idleRig(driver,'man',i%5,1.72,i*.66,false):rigPerson(driver,1+i%8,'man');
+ const seatedCrew=!config.moored&&((config.type===1&&i%2===0)||(config.type===0&&i%4===1))&&!!rigInfo.src&&retargetSeatedLegs(rigInfo.src,seatedTang);
+ if(seatedCrew){
+  driver.position.y=.14-SEATED_LIFT*.85*.98;
+  // Bench with a sculpted seated pelvis in contact, both feet firmly on
+  // the deck. The cuffs follow the original seated scan's leg shift.
+  const seat=box(p,m.board,scull.driver.x,.425,length*.31+.026,width*.64,.09,.36);
+  const supportX=width*.24;for(const sign of [-1,1])box(p,m.beam,scull.driver.x+sign*supportX,.285,length*.31+.026,.095,.22,.29);
+  rigInfo.src.updateWorldMatrix(true,true);
+  for(const cuff of rigInfo.costume||[])if(cuff.userData.lowerTrouserCuff&&cuff.parent){
+   const pt=rigInfo.src.worldToLocal(cuff.getWorldPosition(v3(0,0,0)));pt.y+=SEATED_LIFT;pt.z+=.446;cuff.position.copy(cuff.parent.worldToLocal(rigInfo.src.localToWorld(pt)));
+  }
+  p.userData.willowShape.crew=[-length*.31,.22,.26,1.37];
+ }
  const npcRainCape=config.moored?null:addNpcRainCape(rigInfo,i);
- const npcPivot=config.moored?v3(width*.38,.53,length*.365):v3(scull.pivot.x,scull.pivot.y,scull.pivot.z),npcInner=scull.inner,npcOuter=scull.outer;scullSocket(p,npcPivot,.75);const paddle=new THREE.Group();p.add(paddle);
+ const npcPivot=config.moored?v3(width*.38,.53,length*.365):v3(scull.pivot.x,seatedCrew?.48:scull.pivot.y,scull.pivot.z),npcInner=scull.inner,npcOuter=scull.outer;scullSocket(p,npcPivot,.75);const paddle=new THREE.Group();p.add(paddle);
  rod(paddle,m.warm,v3(0,0,0),v3(0,1.79,0),.028);mesh(new THREE.CapsuleGeometry(.105,.37,3,10),m.warm,paddle,0,2.00,0,.24,1,1);mesh(new THREE.TorusGeometry(.034,.007,5,14),m.rope,paddle,0,npcInner,0,1,1,1,PI/2);
  if(config.marketRow){for(const z of [-length*.32,length*.32]){rod(p,m.rope,v3(config.moorSide*width*.46,.43,z),v3(config.moorSide*width*.62,-.22,z+.26),.016);const depth=riverbed.depth(config.start,config.moorOffset+config.moorSide*width*.69)+.34;mesh(new THREE.CylinderGeometry(.055,.075,depth,8),m.beam,p,config.moorSide*width*.69,.20-depth*.5,z+.29);}}else if(config.moored){const sg=config.moorSide,bank=bankH(config.start,sg)-.135;for(const z of [-length*.33,length*.30]){const pts=[v3(sg*width*.43,.47,z),v3(sg*.85,.48,z+.17),v3(sg*1.15,Math.max(.66,bank+.07),z+.29)];p.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),12,.017,5,false),m.rope));}}
  p.updateMatrixWorld(true);const staticRoots=p.children.filter(o=>o!==driver&&o!==paddle&&o!==seatVisual),staticParts=new Map();
  for(const root of staticRoots)root.traverse(o=>{if(o.isMesh){const g=o.geometry.index&&!o.geometry.attributes.willowAnchor?o.geometry.toNonIndexed():o.geometry.clone();g.applyMatrix4(o.matrixWorld);if(g.attributes.willowAnchor)g.attributes.willowAnchor.applyMatrix4(o.matrixWorld);let arr=staticParts.get(o.material);if(!arr)staticParts.set(o.material,arr=[]);arr.push(g)}});
  for(const root of staticRoots)p.remove(root);
  for(const [mat,arr] of staticParts){const geo=mergeGeometries(arr,false);if(geo){geo.computeBoundingSphere();p.add(new THREE.Mesh(geo,mat));}arr.forEach(g=>g.dispose());}
- scene.add(p);return {p,s:config.start,initial:config.start,lane:config.lane,x:0,direction:config.direction,speed:config.speed,cruise:config.speed,moored:!!config.moored,moorSide:config.moorSide,marketRow:!!config.marketRow,moorOffset:config.moorOffset,ware:config.ware,customer:!!config.customer,customerSide:config.customerSide,customerPhase:config.phase??0,a:config.a,b:config.b,length,width,type:config.type,driver,rigInfo,npcRainCape,paddle,npcPivot,npcInner,npcOuter,hit:false,phase:rr(0,TAU)};
+ scene.add(p);return {p,s:config.start,initial:config.start,lane:config.lane,x:0,direction:config.direction,speed:config.speed,cruise:config.speed,moored:!!config.moored,moorSide:config.moorSide,marketRow:!!config.marketRow,moorOffset:config.moorOffset,ware:config.ware,customer:!!config.customer,customerSide:config.customerSide,customerPhase:config.phase??0,a:config.a,b:config.b,length,width,type:config.type,driver,rigInfo,seatedCrew,npcRainCape,paddle,npcPivot,npcInner,npcOuter,hit:false,phase:rr(0,TAU)};
 }
 const movingPlan=makeTrafficPlan(ROUTE_LENGTH);movingPlan.forEach((config,i)=>traffic.push(otherBoat(config,i)));
 // A handful of stationary vendor sampans are tied to the two market banks,
@@ -4185,7 +4213,7 @@ ${waterCausticGLSL}
 #endif`);
     shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
 #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
-reflectedLight.indirectDiffuse += material.diffuseColor*reflectedRiverLight(vWaterBounceWorld,normal,bounceSun,bounceShadowMatrix,directionalShadowMap[0],directionalLightShadows[0].shadowMapSize)*${m0===reedMat?".24":"1."};
+reflectedLight.indirectDiffuse += material.diffuseColor*reflectedRiverLight(vWaterBounceWorld,normal,bounceSun,bounceShadowMatrix,directionalShadowMap[0],directionalLightShadows[0].shadowMapSize)*${(m0===reedMat||m0===farReedMat)?".06":"1."};
 #endif`);
    }
 
@@ -4219,4 +4247,4 @@ reflectedLight.indirectDiffuse += material.diffuseColor*reflectedRiverLight(vWat
  }
 });
 updateTask();$('load').style.display='none';$('titleScreen').hidden=false;riverSound.start();syncTitleAudio();setInterval(syncTitleAudio,700);requestAnimationFrame(frame);
-window.__boatGame={state:()=>({s,titleMode,autopilot:titleMode,titlePlan:{...titlePlan},mountains:farMountains.stats,weather:{...drizzle.stats(),umbrellas:umbrellaCount,landCapeCount,oldTownRainWalkers:oldTownRainWalkers.length,rainCapeCrew:traffic.filter(b=>b.npcRainCape?.visible).length},wildlife:{...dragonflies.stats(),butterflies:butterflies.stats(),...surfaceFish.stats(),fishRippleCount,smallBirds:treeBirds.stats(),kingfishers:kingfishers.stats()},audio:riverSound.stats(),camera:{...cameraSafety,wideRouteFollow:true,farClip:camera.far},leafImpacts,settledLeaves:{total:settledCount,visible:settledMeshes.reduce((n,o)=>n+o.count,0),falling:fallingMeshes.reduce((n,o)=>n+o.count,0),species:leafGeos.length,bySpecies:fallingMeshes.map(o=>o.count),totalBySpecies:leafSpeciesDrops.slice(),peachDriftPetals:peachSurfacePetals.count,treeSources:emitters.length,canopyReleasePoints:emitters.reduce((n,e)=>n+(e.canopy?.length||0),0),overWaterReleasePoints:emitters.reduce((n,e)=>n+(e.canopy?.filter(p=>p.waterward).length||0),0),independentTreeClocks:true,targetPerSecond:9,peachTargetPerSecond:22,gust:windGust.value},splash:{bankImpacts:bankSpray.stats(),spray:splashCount,drips:dripCount,impacts:dropImpacts,paddle:{...paddleStats,underwater:{...wetPaddleStats}}},lighting:{...morning.stats,stableDirectRendering:airProfile.reduced,atmosphere:airProfile,bakedSelfOcclusion:true,stableHumanProbes:stableHumanProbes.length,localLanternLights:lanternLights.length,shadowResolution:sun.shadow.mapSize.x,texelStableShadows:true,dynamicCastShadows:true,waterProjectedShadows:true},lap:Math.floor(s/ROUTE_LENGTH)+1,district:districts[regionAt(s)],route:{...routeStats,reaches:REACHES,marketStretch,waterMarket:{boats:waterMarketPlan.length,customerBoats:marketCustomerPlan.length,wares:MARKET_WARES},hydrangeaStretch,magnolia: magnoliaGrove.userData,natural:{willowSlabCount,willowGrassClumps,reedCount,reedEdgeCount,islandReedCount,farReedCount,marshIslets:marshIslets.length,marshWalks:marshWalks.length,walkPlanks,cranes:cranes.length,fishermen:naturalFishermen.length,carriages:carriages.length},lotusTower:true,lotusTowerHeight:lotusTower.userData.lotusPagodaHeight,lotusTowerAt:LOTUS_PAGODA_S,pagodaAccess:lotusTower.userData.pagodaAccess,lotusBridgeAt:LOTUS_BRIDGE_S,bridgeTypes:bridgePlatforms.map(b=>b.kind),templeReach:{start:350,end:450,station:397,buildings:riversideTempleCampus.length},straightReaches:[{start:SECTOR+20,end:SECTOR+91},{start:5*SECTOR+20,end:5*SECTOR+91}],lotusBasin:{length:290,maxWidth:2*half(940),station:"荷花池"}},offset,speed,score,trip,missed,lateStops,aboard,near:near?.index??null,loaded:true,fluid:fluid.stats(),models:{roles:humanRoleStats,independentNpcArms:!!npcTang?.userData.independentNpcArms,independentNpcCrewArms:!!npcWorkerTang?.userData.independentNpcArms,rigged:!!rowerRig.bones,player:rowerRig.gender,maleCrew:traffic.filter(b=>b.rigInfo.gender==='man').length,femaleCrew:traffic.filter(b=>b.rigInfo.gender==='woman').length,shortSleeves:traffic.filter(b=>b.rigInfo.shortSleeves).length,idleRigs:dockIdle.filter(q=>q.bones).length+townPeople.filter(q=>q.rig.bones).length,bridgePedestrians:bridgeWalkers.length,bridgeWalkersVisible},traffic:traffic.length,moored:traffic.filter(b=>b.moored).length,autumnTemple:true,moving:traffic.filter(b=>!b.moored).length,settlement:settlementStats,architecture:{...architectureStats,willowSoftPassage:false,willowFreeSway:true,willowTipClearanceMetres:[1.5,2.0],referenceWillow:{s:referenceWillow.s,off:referenceWillow.off,leafBlades:referenceWillow.leafBlades,twigs:referenceWillow.twigs,mirrored:true}},fisher:fisherStats,surface:{...floating.stats,...lotus.stats},riverbed:riverbed.stats()}),reset,interact:doInteract};
+window.__boatGame={state:()=>({s,titleMode,autopilot:titleMode,titlePlan:{...titlePlan},mountains:farMountains.stats,weather:{...drizzle.stats(),umbrellas:umbrellaCount,landCapeCount,oldTownRainWalkers:oldTownRainWalkers.length,rainCapeCrew:traffic.filter(b=>b.npcRainCape?.visible).length},wildlife:{...dragonflies.stats(),butterflies:butterflies.stats(),...surfaceFish.stats(),fishRippleCount,smallBirds:treeBirds.stats(),kingfishers:kingfishers.stats()},audio:riverSound.stats(),camera:{...cameraSafety,wideRouteFollow:true,farClip:camera.far},leafImpacts,settledLeaves:{total:settledCount,visible:settledMeshes.reduce((n,o)=>n+o.count,0),falling:fallingMeshes.reduce((n,o)=>n+o.count,0),species:leafGeos.length,bySpecies:fallingMeshes.map(o=>o.count),totalBySpecies:leafSpeciesDrops.slice(),peachDriftPetals:peachSurfacePetals.count,treeSources:emitters.length,canopyReleasePoints:emitters.reduce((n,e)=>n+(e.canopy?.length||0),0),overWaterReleasePoints:emitters.reduce((n,e)=>n+(e.canopy?.filter(p=>p.waterward).length||0),0),independentTreeClocks:true,targetPerSecond:9,peachTargetPerSecond:22,gust:windGust.value},splash:{bankImpacts:bankSpray.stats(),spray:splashCount,drips:dripCount,impacts:dropImpacts,paddle:{...paddleStats,underwater:{...wetPaddleStats}}},lighting:{...morning.stats,stableDirectRendering:airProfile.reduced,atmosphere:airProfile,bakedSelfOcclusion:true,stableHumanProbes:stableHumanProbes.length,localLanternLights:lanternLights.length,shadowResolution:sun.shadow.mapSize.x,texelStableShadows:true,dynamicCastShadows:true,waterProjectedShadows:true},lap:Math.floor(s/ROUTE_LENGTH)+1,district:districts[regionAt(s)],route:{...routeStats,reaches:REACHES,marketStretch,waterMarket:{boats:waterMarketPlan.length,customerBoats:marketCustomerPlan.length,wares:MARKET_WARES},hydrangeaStretch,magnolia: magnoliaGrove.userData,natural:{willowSlabCount,willowGrassClumps,reedCount,reedEdgeCount,islandReedCount,farReedCount,marshIslets:marshIslets.length,marshWalks:marshWalks.length,walkPlanks,cranes:cranes.length,fishermen:naturalFishermen.length,carriages:carriages.length},lotusTower:true,lotusTowerHeight:lotusTower.userData.lotusPagodaHeight,lotusTowerAt:LOTUS_PAGODA_S,pagodaAccess:lotusTower.userData.pagodaAccess,lotusBridgeAt:LOTUS_BRIDGE_S,bridgeTypes:bridgePlatforms.map(b=>b.kind),templeReach:{start:350,end:450,station:397,buildings:riversideTempleCampus.length},straightReaches:[{start:SECTOR+20,end:SECTOR+91},{start:5*SECTOR+20,end:5*SECTOR+91}],lotusBasin:{length:290,maxWidth:2*half(940),station:"荷花池"}},offset,speed,score,trip,missed,lateStops,aboard,near:near?.index??null,loaded:true,fluid:fluid.stats(),models:{roles:humanRoleStats,independentNpcArms:!!npcTang?.userData.independentNpcArms,independentNpcCrewArms:!!npcWorkerTang?.userData.independentNpcArms,rigged:!!rowerRig.bones,player:rowerRig.gender,maleCrew:traffic.filter(b=>b.rigInfo.gender==='man').length,seatedCrew:traffic.filter(b=>b.seatedCrew).length,femaleCrew:traffic.filter(b=>b.rigInfo.gender==='woman').length,shortSleeves:traffic.filter(b=>b.rigInfo.shortSleeves).length,idleRigs:dockIdle.filter(q=>q.bones).length+townPeople.filter(q=>q.rig.bones).length,bridgePedestrians:bridgeWalkers.length,bridgeWalkersVisible},traffic:traffic.length,moored:traffic.filter(b=>b.moored).length,autumnTemple:true,moving:traffic.filter(b=>!b.moored).length,settlement:settlementStats,architecture:{...architectureStats,willowSoftPassage:false,willowFreeSway:true,willowTipClearanceMetres:[1.5,2.0],referenceWillow:{s:referenceWillow.s,off:referenceWillow.off,leafBlades:referenceWillow.leafBlades,twigs:referenceWillow.twigs,mirrored:true}},fisher:fisherStats,surface:{...floating.stats,...lotus.stats},riverbed:riverbed.stats()}),reset,interact:doInteract};

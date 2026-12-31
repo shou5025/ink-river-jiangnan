@@ -68,7 +68,7 @@ export function createCrane(){
  }
  const rig={p,body,neck,head,wings,legs,species:'white-crane'};poseCrane(rig,0,0,0);return rig;
 }
-export function poseCrane(r,t,phase,progress=0){
+export function poseCrane(r,t,phase,progress=0,wingRate=1.54,glideRate=.54){
  // progress=0 means roosting. Transitions around the flight loop flex
  // neck, legs and wings continuously. The gliding envelope is gradual.
  const flying=progress>0&&progress<1,air=flying?smooth(0,.095,progress)*(1-smooth(.87,1,progress)):0,open=flying?smooth(0,.042,progress)*(1-smooth(.95,1,progress)):0;
@@ -76,7 +76,7 @@ export function poseCrane(r,t,phase,progress=0){
  const upright=[V(0,.382,.106),V(0,.475,.173),V(0,.593,.127),V(0,.715,.155),V(0,.817,.198)],flight=[V(0,.382,.106),V(0,.412,.231),V(0,.423,.365),V(0,.427,.489),V(0,.439,.596)];
  const points=upright.map((q,j)=>q.clone().lerp(flight[j],air).add(V((j/4)**2*.018*Math.sin(t*.42+phase)*(1-air),-forage*.12*(j/4)**1.8,forage*.068*(j/4)**2)));
  r.head.position.copy(points.at(-1));r.head.rotation.set(.09+forage*.36,look*.19-.095,0);shapeCrane(r.neck,points,r.head);
- const gliding=flying?smooth(.10,.20,progress)*(1-smooth(.78,.92,progress))*smooth(.18,.65,.5+.5*Math.sin(t*.54+phase)):0,stroke=t*TAU*1.54+phase,beat=Math.sin(stroke)+.10*Math.sin(stroke*2-.60),amp=(1-gliding)*.69;
+ const gliding=flying?smooth(.10,.20,progress)*(1-smooth(.78,.92,progress))*smooth(.18,.65,.5+.5*Math.sin(t*glideRate+phase)):0,stroke=t*TAU*wingRate+phase+.14*Math.sin(t*.77+phase),beat=Math.sin(stroke)+.10*Math.sin(stroke*2-.60),amp=(1-gliding)*.69;
  r.body.rotation.x=air*(.035+.035*Math.sin(stroke))+(1-air)*forage*.05;
  r.body.rotation.z=air*.10*Math.sin(progress*TAU);
  for(const w of r.wings){const side=w.side;w.folded.visible=open<.12;w.shoulder.visible=open>=.12;
