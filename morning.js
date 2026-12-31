@@ -114,10 +114,10 @@ ${riverMaskGLSL}
  const blur=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,toneMapped:false,uniforms:{source:{value:null},direction:{value:new THREE.Vector2()}},vertexShader:quadVS,fragmentShader:`varying vec2 vUv;uniform sampler2D source;uniform vec2 direction;
  void main(){vec3 c=texture2D(source,vUv).rgb*.204164;for(int i=1;i<=5;i++){float n=float(i);float w=exp(-.115*n*n)*.119;c+=(texture2D(source,vUv+direction*n).rgb+texture2D(source,vUv-direction*n).rgb)*w;}gl_FragColor=vec4(c,1.);}`});
  const composite=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,toneMapped:true,
-  uniforms:{mistSamples:{value:12},aoSamples:{value:8},sceneTex:{value:target.texture},depthTex:{value:target.depthTexture},invProj:{value:invProj},cameraWorld:{value:cameraWorld},clock:{value:0},riverWind:{value:0},mistCenter:{value:Array.from({length:3},()=>new THREE.Vector3())},mistRadius:{value:Array.from({length:3},()=>new THREE.Vector3(4,1.5,6))},mistActive:{value:new Float32Array(3)},lightTex:{value:scatter.texture},bloomTex:{value:bloomA.texture},glintTex:{value:brightSeed.texture},lightPixel:{value:new THREE.Vector2(1,1)},scenePixel:{value:new THREE.Vector2(1,1)},hdr:{value:hdr?1:0},marshClarity:{value:0},postStrength:{value:1}},
+  uniforms:{mistSamples:{value:12},aoSamples:{value:8},sceneTex:{value:target.texture},depthTex:{value:target.depthTexture},invProj:{value:invProj},cameraWorld:{value:cameraWorld},clock:{value:0},riverWind:{value:0},mistCenter:{value:Array.from({length:3},()=>new THREE.Vector3())},mistRadius:{value:Array.from({length:3},()=>new THREE.Vector3(4,1.5,6))},mistActive:{value:new Float32Array(3)},lightTex:{value:scatter.texture},bloomTex:{value:bloomA.texture},glintTex:{value:brightSeed.texture},lightPixel:{value:new THREE.Vector2(1,1)},scenePixel:{value:new THREE.Vector2(1,1)},hdr:{value:hdr?1:0},marshClarity:{value:0},highAirClarity:{value:0},postStrength:{value:1}},
   vertexShader:quadVS,
   fragmentShader:`
-  varying vec2 vUv;uniform sampler2D sceneTex,lightTex,bloomTex,depthTex,glintTex;uniform mat4 invProj,cameraWorld;uniform float clock,riverWind,marshClarity;uniform float mistActive[3];uniform vec3 mistCenter[3],mistRadius[3];uniform vec2 lightPixel,scenePixel;uniform float hdr,postStrength;uniform int mistSamples,aoSamples;
+  varying vec2 vUv;uniform sampler2D sceneTex,lightTex,bloomTex,depthTex,glintTex;uniform mat4 invProj,cameraWorld;uniform float clock,riverWind,marshClarity,highAirClarity;uniform float mistActive[3];uniform vec3 mistCenter[3],mistRadius[3];uniform vec2 lightPixel,scenePixel;uniform float hdr,postStrength;uniform int mistSamples,aoSamples;
   vec3 viewAt(vec2 uv){float d=texture2D(depthTex,clamp(uv,vec2(.001),vec2(.999))).r;vec4 p=invProj*vec4(uv*2.-1.,d*2.-1.,1.);return p.xyz/p.w;}
   // Subtle depth-based contact occlusion at actual junctions (shoes/deck,
   // beams/walls, steps/ground). No fake projected planes in air.
@@ -271,8 +271,11 @@ ${riverMaskGLSL}
 
    float nearFog=(1.-exp(-d*.082))*(1.-smoothstep(23.,78.,d));
    float lowMist=exp(-max(0.,wp.y)*.59),vapor=.79+.15*sin(wp.x*.42+wp.z*.29+clock*.20)+.06*sin(wp.z*.77-clock*.17);
+   // The relief applies only to high, distant pixels. At river and
+   // human height the original mist computation is exactly unchanged.
+   float altitudeRelief=highAirClarity*smoothstep(2.8,7.5,wp.y)*smoothstep(12.,35.,d);
    float townSurface=oldTownMist(wp);
-   float density=nearFog*(.035+.11*lowMist)*vapor*(1.-townSurface);
+   float density=nearFog*(.035+.11*lowMist)*vapor*(1.-townSurface)*(1.-.58*altitudeRelief);
    c=mix(c,vec3(.39,.49,.40),clamp(density*.78*(1.-.69*marshClarity)*postStrength,0.,mix(.10,.13,oldTownMist(wp))));
    float localFog=ambientRiverMist(wp);
    float oldFogZone=oldTownMist(cameraWorld[3].xyz);
@@ -283,11 +286,11 @@ ${riverMaskGLSL}
    for(int j=0;j<3;j++)cloud+=crossingFog(wp,mistCenter[j],mistRadius[j],mistActive[j]);
    float tau=(localFog+.42*(1.-exp(-cloud/.42)))*postStrength*(1.-.60*marshClarity);
    float cap=mix(.23,.38,oldFogZone);
-   float merged=cap*(1.-exp(-tau/cap));
+   float merged=cap*(1.-exp(-tau/cap))*(1.-.55*altitudeRelief);
    c=mix(c,mix(vec3(.54,.61,.56),vec3(.60,.66,.61),oldFogZone),merged);
    // Direct scattering is already depth-integrated and attenuated; retain
    // the lit pockets after the neutral ambient veil.
-   c+=sampleLight(vUv,min(64.,length(rayView))/64.)*visibleShaft*postStrength;
+   c+=sampleLight(vUv,min(64.,length(rayView))/64.)*visibleShaft*postStrength*(1.-.68*altitudeRelief);
 
    float waterGlareMask=smoothstep(-.24,-.08,airHeight)*(1.-smoothstep(.15,.38,airHeight));
    if(waterGlareMask>0.)c+=vec3(1.,.69,.25)*goldenGlare(vUv)*.90*postStrength*waterGlareMask;

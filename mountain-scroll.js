@@ -37,10 +37,10 @@ export function makeMountainLayers(scene,art,radius,highClarity={value:0}){
      float h=smoothstep(8.,58.,height);
      vec2 circle=vec2(cos(vUv.x*6.283185307),sin(vUv.x*6.283185307));float band=19.+8.*noise(circle*5.6+vec2(seed,2.3))+5.*noise(circle*11.2+vec2(seed,seed));
      float cloud=exp(-pow((height-band)/10.,2.))*(.4+.6*noise(circle*4.6+vec2(seed*.2,2.1)));
-     float upper=smoothstep(12.,58.,height)*highClarity;
-     float haze=clamp((hazeInk+.18*(1.-h)+.20*cloud+.055*(1.-exp(-vDistance*.004)))*(1.-.33*upper),.10,.72);
+     float upper=smoothstep(9.,40.,height)*highClarity;
+     float haze=clamp((hazeInk+.18*(1.-h)+.20*cloud+.055*(1.-exp(-vDistance*.004)))*(1.-.58*upper),.10,.72);
      vec3 c=mix(pigment,air,haze);
-     float alpha=min(1.,opacityInk*(1.+.13*upper))*mask*edge*(1.-.55*cloud*(1.-.42*upper));
+     float alpha=min(1.,opacityInk*(1.+.24*upper))*mask*edge*(1.-.55*cloud*(1.-.67*upper));
      gl_FragColor=vec4(c,alpha);
      #include <colorspace_fragment>
     }`});
