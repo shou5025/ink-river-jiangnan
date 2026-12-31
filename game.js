@@ -1,3 +1,4 @@
+import {titleCruise} from './title-cruise.js?v=10001';
 import {waterCausticGLSL} from './water-caustic.js?v=9955';
 import {sunVisibilityGLSL,riverMaskGLSL,dawnZoneGLSL} from './sun-visibility.js?v=9943';
 import {createDrizzle,drizzleAt} from './drizzle.js?v=9951';
@@ -32,7 +33,7 @@ import {clothDrape} from './cloth-drape.js?v=39';
 import {scullPose,scullThrust,advanceNpcScull,npcScullLayout} from './sculling.js?v=9957';
 import {makeMountainLayers} from './mountain-scroll.js?v=33';
 import {createDragonflies,createFishSurfaceEvents} from './river-wildlife.js?v=77';
-import {createRiverSound} from './river-sound.js?v=9952';
+import {createRiverSound} from './river-sound.js?v=10001';
 import {makeMapleLeaf,makeCurvedPetal,makeSimpleLeaf,makeGinkgoLeaf} from './autumn-leaf.js?v=41';
 import {makeDouli} from './douli.js?v=42';
 import {makeBankShell,dockSafeOffset} from './bank-shell.js?v=24';
@@ -3032,32 +3033,49 @@ const water=new Reflector(ringWater(),{
    result=max(result,clamp(max(contact,leafProjection)*ripple,0.,.91));
   }return result;
  }
+ // Cubic reconstruction of shadow *visibility*, never packed depths.
+ // Four tent-overlap weights in each dimension give continuously varying
+ // derivatives at texel boundaries; branch shadows no longer read as squares.
+ vec4 waterCubicWeights(float t){float u=1.-t,t2=t*t,t3=t2*t;return vec4(u*u*u,4.-6.*t2+3.*t3,1.+3.*t+3.*t2-3.*t3,t3)/6.;}
+ float waterCubicVisibility(vec2 uv,float depth,float texel){
+  vec2 q=uv/texel-.5,base=(floor(q)+.5)*texel,f=fract(q);
+  vec4 wx=waterCubicWeights(f.x),wy=waterCubicWeights(f.y);
+  float vis=0.;
+  for(int y=0;y<4;y++)for(int x=0;x<4;x++){
+   vis+=wx[x]*wy[y]*sunDepthCompare(sunShadowMap,base+vec2(float(x-1),float(y-1))*texel,depth);
+  }
+  return vis;
+ }
  vec2 lightAt(vec3 p,float soften){
  if(shadowReady<.5)return vec2(.46,0.);
  vec4 projected=sunShadowMatrix*vec4(p,1.);
  vec2 v=solarVisibility(sunShadowMap,projected,1./2048.);
- // Elevated canopy blockers cast broader penumbras than the nearby hull.
- // Estimate blocker distance from the real packed shadow map; sample a
- // finite morning light disk, preserving continuous branch silhouettes.
- if(soften>.001&&v.y>.001&&dawnSunDisc(p)>.025){
+ if(v.y>.001&&dawnSunDisc(p)>.025){
   vec3 q=projected.xyz/projected.w;
   float depth=q.z-.00038,texel=1./2048.,blockerSum=0.,blockerCount=0.;
-  for(int i=0;i<5;i++){
-   vec2 ofs=i==0?vec2(0.):i==1?vec2(1.,0.):i==2?vec2(-1.,0.):i==3?vec2(0.,1.):vec2(0.,-1.);
-   float delta=depth-sunDepthAt(sunShadowMap,q.xy+ofs*texel*3.2);
-   float w=smoothstep(.0007,.003,delta);blockerSum+=max(delta,0.)*w;blockerCount+=w;
+  float cubic=waterCubicVisibility(q.xy,depth,texel);
+  // Even the original silver-gold reflection reach uses a subtly smoother
+  // base visibility. Keep its legacy wave/gloss equations unchanged.
+  {
+   for(int i=0;i<8;i++){
+    float angle=float(i)*.785398163;
+    float delta=depth-sunDepthAt(sunShadowMap,q.xy+vec2(cos(angle),sin(angle))*texel*3.8);
+    float w=smoothstep(.00048,.0022,delta);blockerSum+=max(delta,0.)*w;blockerCount+=w;
+   }
+   float distanceM=159.6*blockerSum/max(.001,blockerCount);
+   float radius=clamp(2.45+.72*distanceM,2.45,11.5)*texel;
+   float penumbra=cubic*.20,weight=.20;
+   // Stratified concentric disk, with continuous subtexel visibility
+   // interpolation and gentle Gaussian weights. No hard grid phase.
+   for(int k=0;k<12;k++){
+    float a=float(k)*2.39996323+.29;
+    float t=(float(k)+.5)/12.,r=sqrt(t)*radius;
+    vec4 sampleP=projected;sampleP.xy+=vec2(cos(a),sin(a))*r*projected.w;
+    float w=exp(-1.35*t);
+    penumbra+=solarVisibility(sunShadowMap,sampleP,texel).x*w;weight+=w;
+   }
+   v.x=mix(cubic,penumbra/weight,mix(.32,.93,soften));
   }
-  float distanceM=159.6*blockerSum/max(.001,blockerCount);
-  float radius=clamp(1.65+.62*distanceM,1.65,8.2)*texel;
-  float penumbra=v.x*.20;
-  // Eight weights form a smooth disk, not a square sampling grid.
-  for(int k=0;k<8;k++){
-   float a=float(k)*2.39996323;
-   float r=sqrt((float(k)+.5)/8.)*radius;
-   vec4 sampleP=projected;sampleP.xy+=vec2(cos(a),sin(a))*r*projected.w;
-   penumbra+=solarVisibility(sunShadowMap,sampleP,texel).x*.10;
-  }
-  v.x=mix(v.x,penumbra,.84*soften);
  }
  return vec2(mix(.38,v.x,v.y),v.x*v.y);
  }
@@ -3074,7 +3092,13 @@ const water=new Reflector(ringWater(),{
  float waveDetail=1.-smoothstep(45.,125.,dist);
  float legacySunReach=reach(285.,325.,435.,478.,mod(-p.y,2000.));
  float openLake=reach(820.,865.,1045.,1110.,mod(-p.y,2000.));
- float glossReach=max(legacySunReach,.90*openLake);
+ // Share the approved golden-ginkgo wave BRDF with equally exposed
+ // stretches of river. The dawn exposure plan varies smoothly in world
+ // space, while actual shadows still gate every specular contribution.
+ float reachAt=mod(-p.y,2000.);
+ float rainInReach=max(.68*max(smoothstep(1976.,1998.,reachAt),1.-smoothstep(142.,193.,reachAt)),reach(1398.,1413.,1533.,1552.,reachAt));
+ float similarSun=.95*smoothstep(.44,.90,dawnZoneWeight(wPos))*(1.-smoothstep(.05,.52,rainInReach));
+ float glossReach=max(legacySunReach,max(.90*openLake,similarSun));
  vec2 gradient=surf.yz*mix(1.18,1.0,glossReach)+waveDetail*(transpose(r0)*n0*mix(.205,.22,glossReach)+transpose(r1)*n1*mix(.098,.11,glossReach));
  float theta=-p.y/318.3098861838;vec2 gradWorld=mat2(cos(theta),-sin(theta),sin(theta),cos(theta))*gradient;vec3 N=normalize(vec3(-gradWorld.x,1.,-gradWorld.y));
  float ndv=clamp(dot(N,V),0.,1.);float fres=.025+.975*pow(1.-ndv,5.);
@@ -3183,14 +3207,14 @@ const water=new Reflector(ringWater(),{
  float warmShoulder=warmSky*(.40+.60*smoothstep(-.045,.045,surf.x));
  float earlyRain=.68*max(smoothstep(1976.,1998.,at),1.-smoothstep(142.,193.,at));
  float rainCloud=max(earlyRain,reach(1398.,1413.,1533.,1552.,at));
- float sunVisible=solarDisc*mix(pow(clamp(directSun,0.,1.),1.12),smoothstep(.44,.92,directSun),legacySunReach)*(1.-underHull*.98)*(1.-leafShade*.95)*(1.-rainCloud*.91);
+ float sunVisible=solarDisc*mix(pow(clamp(directSun,0.,1.),1.12),smoothstep(.44,.92,directSun),glossReach)*(1.-underHull*.98)*(1.-leafShade*.95)*(1.-rainCloud*.91);
  float area=sunVisible*distantSlope*(1.-.40*shoreFade);
  float glint=(warmShoulder+mirrorShoulder+mirrorRibbon)*area;
  // Amber at the shoulders, honey-gold at the crest, pale gold only at
  // an intense solar reflection. Keep the green body in the troughs.
  vec3 sunFlash=(vec3(1.,.60,.20)*warmShoulder+vec3(1.,.72,.30)*mirrorShoulder+vec3(1.,.77,.38)*mirrorRibbon)*area;
- // The original V12–V47 glossy water BRDF, limited to the requested
- // open transition into the golden ginkgo district. Keep the actual
+ // The original V12–V47 glossy water BRDF, shared by comparably
+ // sunlit reaches and the golden ginkgo district. Keep the actual
  // present-day shadow mask, water simulation and depth refraction.
  float oldNh=max(0.,dot(N,H)),oldRough=mix(.047+.072*small,.080+.095*small,openLake),oldA2=oldRough*oldRough;
  float oldGgx=oldA2/(3.14159*sqr(oldNh*oldNh*(oldA2-1.)+1.));
@@ -3967,26 +3991,31 @@ function updateTreeBirdThreats(t,s){
  treeBirds.update(t,s,birdThreats);kingfishers.update(t,s);
 }
 let s=0,offset=0,speed=0,lateral=0,score=0,trip=0,missed=0,lateStops=0,aboard=false,paused=false,ended=false,last=performance.now(),t=0,near=null;
+let titleMode=true, nextTitlePlan=0, titlePlan={targetSpeed:1.85,steer:0,targetOffset:0};
 const keys=new Set();
-function notify(msg){$('toast').textContent=msg;$('toast').style.opacity=1;clearTimeout(notify.timer);notify.timer=setTimeout(()=>$('toast').style.opacity=0,2400)}
+function notify(msg){if(titleMode)return;$('toast').textContent=msg;$('toast').style.opacity=1;clearTimeout(notify.timer);notify.timer=setTimeout(()=>$('toast').style.opacity=0,2400)}
 function updateTask(){
  const target=dockAt(targetIndex(trip,aboard,lateStops));dockMarkers.forEach((sp,i)=>{for(const mat of sp.userData.nameMaterials)mat.emissiveIntensity=i===target.physical?1.02:.58;});
  dockPeople.forEach((o,i)=>o.visible=!aboard||i!==mod(trip,docks.length));
  $('score').textContent=score;$('passengers').textContent=aboard?'1/1':'0/1';passenger.visible=aboard;passengerWoman.visible=trip%2===0;passengerMan.visible=trip%2===1;
  $('taskTitle').textContent=aboard?'送客至'+target.name:'前往'+target.name;$('taskText').textContent=aboard?(lateStops?'已錯過 '+lateStops+' 站；本次送客扣 '+(lateStops*LATE_PENALTY)+' 分，下一站仍可下船。':'客人已登船，在下一站靠岸。'):'靠近'+(target.side<0?'左':'右')+'岸碼頭接客。';
 }
-function doInteract(){if(!near)return;if(near.index!==targetIndex(trip,aboard,lateStops)){notify('這不是目前的目的地');return}
+function doInteract(){if(titleMode||paused||!near)return;if(near.index!==targetIndex(trip,aboard,lateStops)){notify('這不是目前的目的地');return}
  if(Math.abs(speed)>2.25){notify('請先放慢船速');return}
  if(aboard){riverSound.dock(false);const d=disembark(score,trip,lateStops);score=d.score;aboard=d.aboard;trip=d.trip;lateStops=d.lateStops;notify(d.penalty?'乘客下船，錯過站點扣 '+d.penalty+' 分（本趟 '+(d.fare>=0?'+':'')+d.fare+'）':'乘客平安抵達 +150');}
  else{riverSound.dock(true);score+=30;aboard=true;lateStops=0;notify('乘客登船 +30')}
  updateTask();
 }
-function reset(){s=0;offset=0;speed=0;lateral=0;score=0;trip=0;missed=0;lateStops=0;aboard=false;ended=false;paused=false;riverSound.pause(false);keys.clear();dockPeople.forEach(p=>p.visible=true);traffic.forEach(o=>{o.hit=false;o.s=o.initial;o.speed=o.cruise;if(o.customer){const q=marketCustomerMotion(o,t,half);o.s=q.s;o.customerX=q.x;o.customerHeading=q.heading;o.speed=q.speed;}poseTraffic(o,t)});trail.length=0;strokePhase=0;lastOarWet=false;lastBlade=null;wetUntil=lastDrip=-100;lastWetFraction=film=dripVolume=scullEngagement=0;Object.keys(paddleStats).forEach(k=>paddleStats[k]=k==='sculling'?true:0);splashCount=dripCount=dropImpacts=0;splashData.forEach(d=>d.active=false);sheets.forEach(sh=>sh.t=-100);camInit=false;fluid.reset(0,0);bankSpray.reset();drizzle.reset();waveEffects.forEach(w=>{w.birth=-100;w.strength=0});leafEffects.forEach(w=>{w.birth=-100;w.strength=0});dripEffects.forEach(w=>{w.birth=-100;w.strength=0});leafCursor=dripCursor=leafImpacts=0;settledCursor=settledCount=0;settled.forEach(q=>q.active=false);fallingData.forEach(d=>d.active=false);lastLeafUpdate=null;gustStart=-100;nextGust=t+8;globalLeafCredit=0;globalLeafThreshold=1;windGust.value=0;treeLeafClocks.clear();leafSpeciesDrops.fill(0);updateTask();$('pause').style.display='none';notify('重新試航')}
-function setPause(p){paused=p;riverSound.pause(p);keys.clear();$('pause').style.display=p?'grid':'none'}
-$('pauseBtn').onclick=()=>setPause(!paused);$('resume').onclick=()=>setPause(false);$('reset').onclick=reset;$('interact').onclick=doInteract;
-window.addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' ','w','a','s','d','W','A','S','D','e','E'].includes(e.key)){e.preventDefault();keys.add(e.key);if(e.key.toLowerCase()==='e'&&!e.repeat)doInteract()}if(e.key==='Escape')setPause(!paused)});
+function reset(announce=true){s=0;near=null;nextTitlePlan=0;titlePlan={targetSpeed:1.85,steer:0,targetOffset:0};offset=0;speed=0;lateral=0;score=0;trip=0;missed=0;lateStops=0;aboard=false;ended=false;paused=false;riverSound.pause(false);keys.clear();dockPeople.forEach(p=>p.visible=true);traffic.forEach(o=>{o.hit=false;o.s=o.initial;o.speed=o.cruise;if(o.customer){const q=marketCustomerMotion(o,t,half);o.s=q.s;o.customerX=q.x;o.customerHeading=q.heading;o.speed=q.speed;}poseTraffic(o,t)});trail.length=0;strokePhase=0;lastOarWet=false;lastBlade=null;wetUntil=lastDrip=-100;lastWetFraction=film=dripVolume=scullEngagement=0;Object.keys(paddleStats).forEach(k=>paddleStats[k]=k==='sculling'?true:0);splashCount=dripCount=dropImpacts=0;splashData.forEach(d=>d.active=false);sheets.forEach(sh=>sh.t=-100);camInit=false;fluid.reset(0,0);bankSpray.reset();drizzle.reset();waveEffects.forEach(w=>{w.birth=-100;w.strength=0});leafEffects.forEach(w=>{w.birth=-100;w.strength=0});dripEffects.forEach(w=>{w.birth=-100;w.strength=0});leafCursor=dripCursor=leafImpacts=0;settledCursor=settledCount=0;settled.forEach(q=>q.active=false);fallingData.forEach(d=>d.active=false);lastLeafUpdate=null;gustStart=-100;nextGust=t+8;globalLeafCredit=0;globalLeafThreshold=1;windGust.value=0;treeLeafClocks.clear();leafSpeciesDrops.fill(0);updateTask();$('pause').style.display='none';$('prompt').style.display='none';$('toast').style.opacity='0';if(announce)notify('重新試航')}
+function setPause(p){if(titleMode)return;paused=p;riverSound.pause(p);keys.clear();$('pause').style.display=p?'grid':'none'}
+$('pauseBtn').onclick=()=>setPause(!paused);$('resume').onclick=()=>setPause(false);$('reset').onclick=()=>reset();$('interact').onclick=doInteract;
+function startGame(){if(!titleMode)return;riverSound.start();titleMode=false;reset(false);document.body.classList.remove('title-mode');$('titleScreen').hidden=true;renderer.domElement.focus?.();}
+$('titleStart').onclick=startGame;$('titleListen').onclick=()=>{riverSound.start();syncTitleAudio();};
+function syncTitleAudio(){if(!titleMode)return;const a=riverSound.stats(),button=$('titleListen');const audible=a.playing||(a.fxOn&&a.contextRunning);button.hidden=!!audible||(!a.musicOn&&!a.fxOn);const hint=audible?'流水、風雨與配樂隨巡航流動':(!a.musicOn&&!a.fxOn?'配樂與音效已關閉':'點一下開啟聲音，即可聆聽自動巡航');if($('titleAudioHint').textContent!==hint)$('titleAudioHint').textContent=hint;}
+
+window.addEventListener('keydown',e=>{if(titleMode){if((e.key==='Enter'||e.key===' ')&&!e.repeat&&e.target?.tagName!=='BUTTON'){e.preventDefault();startGame();}return;}if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' ','w','a','s','d','W','A','S','D','e','E'].includes(e.key)){e.preventDefault();keys.add(e.key);if(e.key.toLowerCase()==='e'&&!e.repeat)doInteract()}if(e.key==='Escape')setPause(!paused)});
 window.addEventListener('keyup',e=>keys.delete(e.key));window.addEventListener('blur',()=>keys.clear());
-document.querySelectorAll('[data-key]').forEach(b=>{const k=b.dataset.key;b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keys.add(k)};b.onpointerup=b.onpointercancel=()=>keys.delete(k);b.onlostpointercapture=()=>keys.delete(k)});
+document.querySelectorAll('[data-key]').forEach(b=>{const k=b.dataset.key;b.onpointerdown=e=>{e.preventDefault();if(titleMode)return;b.setPointerCapture(e.pointerId);keys.add(k)};b.onpointerup=b.onpointercancel=()=>keys.delete(k);b.onlostpointercapture=()=>keys.delete(k)});
 function has(...a){return a.some(v=>keys.has(v))}
 const sqrJS=x=>x*x;
 let camInit=false,camLogical=v3(0,0,0);
@@ -4022,10 +4051,21 @@ function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMa
 function frame(now){requestAnimationFrame(frame);const dt=Math.min(.043,(now-last)/1000);last=now;
  if(!paused){
  t+=dt;
- const forward=has('ArrowUp','w','W'),back=has('ArrowDown','s','S'),left=has('ArrowLeft','a','A'),right=has('ArrowRight','d','D');
+ if(titleMode&&t>=nextTitlePlan){
+  const safe=(ss,x)=>cityGateSafeOffset(ss,dockSafeOffset(ss,zigzagSafeOffset(ss,clamp(x,-half(ss)+1.55,half(ss)-1.55)),docks,nearPeriod,half));
+  titlePlan=titleCruise({s,offset,speed,traffic,half,center,nearPeriod,safe,blocked:(ss,x)=>wetlandBlocked(ss,x,half)});
+  nextTitlePlan=t+.24;
+ }
+ const forward=titleMode?titlePlan.targetSpeed>.12:has('ArrowUp','w','W'),back=!titleMode&&has('ArrowDown','s','S'),left=has('ArrowLeft','a','A'),right=has('ArrowRight','d','D');
  strokeActive=forward||back;if(strokeActive)strokePhase=(strokePhase+dt/(forward?2.8:3.25))%1;
- const drive=scullThrust(strokePhase);const thrust=strokeActive?(forward?1:-1)*drive*(forward?2.0:1.20):0;speed=clamp(speed+(thrust-.70*speed)*dt,-1.35,3.2);if(!strokeActive&&Math.abs(speed)<.015)speed=0;
- const steer=Number(right)-Number(left);lateral+=(steer*2.25-lateral)*Math.min(1,dt*2.75);
+ const drive=scullThrust(strokePhase);
+ const thrust=strokeActive?(forward?1:-1)*drive*(forward?2.0:1.20):0;
+ if(titleMode){
+  // Visible sculling still animates, but the demonstration has a gentle
+  // governor and can coast or wait for passing traffic.
+  const aim=titlePlan.targetSpeed;speed=clamp(speed+((aim-speed)*1.52+(aim>.1?(drive-.6)*.24:0))*dt,0,2.05);
+ }else{speed=clamp(speed+(thrust-.70*speed)*dt,-1.35,3.2);if(!strokeActive&&Math.abs(speed)<.015)speed=0;}
+ const steer=titleMode?titlePlan.steer:Number(right)-Number(left);lateral+=(steer*2.25-lateral)*Math.min(1,dt*2.75);
  const previousS=s,previousOffset=offset;s+=speed*dt;
  offset=clamp(offset+lateral*dt,-half(s)+1.0,half(s)-1.0);offset=zigzagSafeOffset(s,offset);offset=dockSafeOffset(s,offset,docks,nearPeriod,half);offset=cityGateSafeOffset(s,offset);
  if(wetlandBlocked(s,offset,half)){if(!wetlandBlocked(s,previousOffset,half)){offset=previousOffset;lateral=0;}else if(!wetlandBlocked(previousS,offset,half)){s=previousS;speed=0;}else{s=previousS;offset=previousOffset;speed=0;lateral=0;}}
@@ -4039,17 +4079,18 @@ function frame(now){requestAnimationFrame(frame);const dt=Math.min(.043,(now-las
   const ds=s-ob.s,dx=(center(s)+offset)-(center(ob.s)+ob.x);
   const collisionRadius=(4.3+ob.length)*.43,collisionWidth=(1.65+ob.width)*.47;
   const contact=sqrJS(ds/collisionRadius)+sqrJS(dx/collisionWidth);
-  if(contact<1&&!ob.hit){ob.hit=true;speed*=.35;offset=cityGateSafeOffset(s,clamp(offset+(dx>=0?1:-1)*.30,-half(s)+1.15,half(s)-1.15));score=Math.max(0,score-10);riverSound.bump();notify(ob.moored?'請避開靠岸船隻 −10':'請與來船保持距離 −10');updateTask()}
+  if(titleMode&&contact<1){speed*=Math.max(.0,1-dt*6);nextTitlePlan=0;if(!ob.hit){ob.hit=true;offset=cityGateSafeOffset(s,clamp(offset+(dx>=0?1:-1)*.35,-half(s)+1.15,half(s)-1.15));}}
+  else if(contact<1&&!ob.hit){ob.hit=true;speed*=.35;offset=cityGateSafeOffset(s,clamp(offset+(dx>=0?1:-1)*.30,-half(s)+1.15,half(s)-1.15));score=Math.max(0,score-10);riverSound.bump();notify(ob.moored?'請避開靠岸船隻 −10':'請與來船保持距離 −10');updateTask()}
   if(contact>3.6)ob.hit=false;
  }
- const progress=advanceMissed(s,dockAt,trip,aboard,lateStops,missed);
+ const progress=titleMode?{skipped:[]}:advanceMissed(s,dockAt,trip,aboard,lateStops,missed);
  if(progress.skipped.length){
   trip=progress.trip;lateStops=progress.lateStops;missed=progress.missed;
   const name=progress.skipped[progress.skipped.length-1].name;
   updateTask();notify(aboard?'錯過 '+name+'，下一站可下船；本次扣 '+lateStops*LATE_PENALTY+' 分':'已錯過'+name+'，前往下一站');
  }
  near=null;for(let i=0;i<docks.length;i++){const d=docks[i],ss=nearPeriod(d.s,s),ix=i+Math.round((ss-d.s)/ROUTE_LENGTH)*docks.length;if(Math.abs(ss-s)<3.5&&Math.abs(offset-d.side*(half(ss)-2.10))<1.50){near={...d,s:ss,index:ix,physical:i};break}}
- if(near&&near.index===targetIndex(trip,aboard,lateStops)){ $('prompt').style.display='block';$('promptText').textContent=near.name+' · '+(Math.abs(speed)>2.25?'減速靠岸':aboard?(lateStops?'下船（扣 '+lateStops*LATE_PENALTY+' 分）':'讓客人下船'):'客人正在等候');$('interact').textContent=aboard?'下船 E':'接客 E';$('interact').disabled=Math.abs(speed)>2.25;}else $('prompt').style.display='none';
+ if(!titleMode&&near&&near.index===targetIndex(trip,aboard,lateStops)){ $('prompt').style.display='block';$('promptText').textContent=near.name+' · '+(Math.abs(speed)>2.25?'減速靠岸':aboard?(lateStops?'下船（扣 '+lateStops*LATE_PENALTY+' 分）':'讓客人下船'):'客人正在等候');$('interact').textContent=aboard?'下船 E':'接客 E';$('interact').disabled=Math.abs(speed)>2.25;}else $('prompt').style.display='none';
  $('speed').textContent=Math.abs(speed)<.7?'靜候':speed>0?'慢划 · '+Math.round(speed*3.6)+' km/h':'倒划';$('progress').style.width=(mod(s,ROUTE_LENGTH)/ROUTE_LENGTH*100)+'%';$('taskDistrict').textContent=districts[regionAt(s)]+' ・ 第 '+Math.max(1,Math.floor(s/ROUTE_LENGTH)+1)+' 圈';const targetDist=dockAt(targetIndex(trip,aboard,lateStops)).s-s;$('voyageDistance').textContent='本圈 '+Math.round(mod(s,ROUTE_LENGTH)).toLocaleString('zh-TW')+' m / '+ROUTE_LENGTH.toLocaleString('zh-TW')+' m';$('dockDistance').textContent=Math.abs(targetDist)<4?'已接近碼頭':(targetDist<0?'碼頭在後方 ':'距目標碼頭 ')+Math.round(Math.abs(targetDist))+' m';
  windClock.value=t;
  updateFalling(s,t);updateSettled(s,t,dt);updatePeachPetals(s,t);
@@ -4177,5 +4218,5 @@ reflectedLight.indirectDiffuse += material.diffuseColor*reflectedRiverLight(vWat
   m0.customProgramCacheKey=()=>oldKey+'_worldDawn9955_'+(surfaceBounce?1:0);
  }
 });
-updateTask();$('load').style.display='none';requestAnimationFrame(frame);
-window.__boatGame={state:()=>({s,mountains:farMountains.stats,weather:{...drizzle.stats(),umbrellas:umbrellaCount,landCapeCount,oldTownRainWalkers:oldTownRainWalkers.length,rainCapeCrew:traffic.filter(b=>b.npcRainCape?.visible).length},wildlife:{...dragonflies.stats(),butterflies:butterflies.stats(),...surfaceFish.stats(),fishRippleCount,smallBirds:treeBirds.stats(),kingfishers:kingfishers.stats()},audio:riverSound.stats(),camera:{...cameraSafety,wideRouteFollow:true,farClip:camera.far},leafImpacts,settledLeaves:{total:settledCount,visible:settledMeshes.reduce((n,o)=>n+o.count,0),falling:fallingMeshes.reduce((n,o)=>n+o.count,0),species:leafGeos.length,bySpecies:fallingMeshes.map(o=>o.count),totalBySpecies:leafSpeciesDrops.slice(),peachDriftPetals:peachSurfacePetals.count,treeSources:emitters.length,canopyReleasePoints:emitters.reduce((n,e)=>n+(e.canopy?.length||0),0),overWaterReleasePoints:emitters.reduce((n,e)=>n+(e.canopy?.filter(p=>p.waterward).length||0),0),independentTreeClocks:true,targetPerSecond:9,peachTargetPerSecond:22,gust:windGust.value},splash:{bankImpacts:bankSpray.stats(),spray:splashCount,drips:dripCount,impacts:dropImpacts,paddle:{...paddleStats,underwater:{...wetPaddleStats}}},lighting:{...morning.stats,stableDirectRendering:airProfile.reduced,atmosphere:airProfile,bakedSelfOcclusion:true,stableHumanProbes:stableHumanProbes.length,localLanternLights:lanternLights.length,shadowResolution:sun.shadow.mapSize.x,texelStableShadows:true,dynamicCastShadows:true,waterProjectedShadows:true},lap:Math.floor(s/ROUTE_LENGTH)+1,district:districts[regionAt(s)],route:{...routeStats,reaches:REACHES,marketStretch,waterMarket:{boats:waterMarketPlan.length,customerBoats:marketCustomerPlan.length,wares:MARKET_WARES},hydrangeaStretch,magnolia: magnoliaGrove.userData,natural:{willowSlabCount,willowGrassClumps,reedCount,reedEdgeCount,islandReedCount,farReedCount,marshIslets:marshIslets.length,marshWalks:marshWalks.length,walkPlanks,cranes:cranes.length,fishermen:naturalFishermen.length,carriages:carriages.length},lotusTower:true,lotusTowerHeight:lotusTower.userData.lotusPagodaHeight,lotusTowerAt:LOTUS_PAGODA_S,pagodaAccess:lotusTower.userData.pagodaAccess,lotusBridgeAt:LOTUS_BRIDGE_S,bridgeTypes:bridgePlatforms.map(b=>b.kind),templeReach:{start:350,end:450,station:397,buildings:riversideTempleCampus.length},straightReaches:[{start:SECTOR+20,end:SECTOR+91},{start:5*SECTOR+20,end:5*SECTOR+91}],lotusBasin:{length:290,maxWidth:2*half(940),station:"荷花池"}},offset,speed,score,trip,missed,lateStops,aboard,near:near?.index??null,loaded:true,fluid:fluid.stats(),models:{roles:humanRoleStats,independentNpcArms:!!npcTang?.userData.independentNpcArms,independentNpcCrewArms:!!npcWorkerTang?.userData.independentNpcArms,rigged:!!rowerRig.bones,player:rowerRig.gender,maleCrew:traffic.filter(b=>b.rigInfo.gender==='man').length,femaleCrew:traffic.filter(b=>b.rigInfo.gender==='woman').length,shortSleeves:traffic.filter(b=>b.rigInfo.shortSleeves).length,idleRigs:dockIdle.filter(q=>q.bones).length+townPeople.filter(q=>q.rig.bones).length,bridgePedestrians:bridgeWalkers.length,bridgeWalkersVisible},traffic:traffic.length,moored:traffic.filter(b=>b.moored).length,autumnTemple:true,moving:traffic.filter(b=>!b.moored).length,settlement:settlementStats,architecture:{...architectureStats,willowSoftPassage:false,willowFreeSway:true,willowTipClearanceMetres:[1.5,2.0],referenceWillow:{s:referenceWillow.s,off:referenceWillow.off,leafBlades:referenceWillow.leafBlades,twigs:referenceWillow.twigs,mirrored:true}},fisher:fisherStats,surface:{...floating.stats,...lotus.stats},riverbed:riverbed.stats()}),reset,interact:doInteract};
+updateTask();$('load').style.display='none';$('titleScreen').hidden=false;riverSound.start();syncTitleAudio();setInterval(syncTitleAudio,700);requestAnimationFrame(frame);
+window.__boatGame={state:()=>({s,titleMode,autopilot:titleMode,titlePlan:{...titlePlan},mountains:farMountains.stats,weather:{...drizzle.stats(),umbrellas:umbrellaCount,landCapeCount,oldTownRainWalkers:oldTownRainWalkers.length,rainCapeCrew:traffic.filter(b=>b.npcRainCape?.visible).length},wildlife:{...dragonflies.stats(),butterflies:butterflies.stats(),...surfaceFish.stats(),fishRippleCount,smallBirds:treeBirds.stats(),kingfishers:kingfishers.stats()},audio:riverSound.stats(),camera:{...cameraSafety,wideRouteFollow:true,farClip:camera.far},leafImpacts,settledLeaves:{total:settledCount,visible:settledMeshes.reduce((n,o)=>n+o.count,0),falling:fallingMeshes.reduce((n,o)=>n+o.count,0),species:leafGeos.length,bySpecies:fallingMeshes.map(o=>o.count),totalBySpecies:leafSpeciesDrops.slice(),peachDriftPetals:peachSurfacePetals.count,treeSources:emitters.length,canopyReleasePoints:emitters.reduce((n,e)=>n+(e.canopy?.length||0),0),overWaterReleasePoints:emitters.reduce((n,e)=>n+(e.canopy?.filter(p=>p.waterward).length||0),0),independentTreeClocks:true,targetPerSecond:9,peachTargetPerSecond:22,gust:windGust.value},splash:{bankImpacts:bankSpray.stats(),spray:splashCount,drips:dripCount,impacts:dropImpacts,paddle:{...paddleStats,underwater:{...wetPaddleStats}}},lighting:{...morning.stats,stableDirectRendering:airProfile.reduced,atmosphere:airProfile,bakedSelfOcclusion:true,stableHumanProbes:stableHumanProbes.length,localLanternLights:lanternLights.length,shadowResolution:sun.shadow.mapSize.x,texelStableShadows:true,dynamicCastShadows:true,waterProjectedShadows:true},lap:Math.floor(s/ROUTE_LENGTH)+1,district:districts[regionAt(s)],route:{...routeStats,reaches:REACHES,marketStretch,waterMarket:{boats:waterMarketPlan.length,customerBoats:marketCustomerPlan.length,wares:MARKET_WARES},hydrangeaStretch,magnolia: magnoliaGrove.userData,natural:{willowSlabCount,willowGrassClumps,reedCount,reedEdgeCount,islandReedCount,farReedCount,marshIslets:marshIslets.length,marshWalks:marshWalks.length,walkPlanks,cranes:cranes.length,fishermen:naturalFishermen.length,carriages:carriages.length},lotusTower:true,lotusTowerHeight:lotusTower.userData.lotusPagodaHeight,lotusTowerAt:LOTUS_PAGODA_S,pagodaAccess:lotusTower.userData.pagodaAccess,lotusBridgeAt:LOTUS_BRIDGE_S,bridgeTypes:bridgePlatforms.map(b=>b.kind),templeReach:{start:350,end:450,station:397,buildings:riversideTempleCampus.length},straightReaches:[{start:SECTOR+20,end:SECTOR+91},{start:5*SECTOR+20,end:5*SECTOR+91}],lotusBasin:{length:290,maxWidth:2*half(940),station:"荷花池"}},offset,speed,score,trip,missed,lateStops,aboard,near:near?.index??null,loaded:true,fluid:fluid.stats(),models:{roles:humanRoleStats,independentNpcArms:!!npcTang?.userData.independentNpcArms,independentNpcCrewArms:!!npcWorkerTang?.userData.independentNpcArms,rigged:!!rowerRig.bones,player:rowerRig.gender,maleCrew:traffic.filter(b=>b.rigInfo.gender==='man').length,femaleCrew:traffic.filter(b=>b.rigInfo.gender==='woman').length,shortSleeves:traffic.filter(b=>b.rigInfo.shortSleeves).length,idleRigs:dockIdle.filter(q=>q.bones).length+townPeople.filter(q=>q.rig.bones).length,bridgePedestrians:bridgeWalkers.length,bridgeWalkersVisible},traffic:traffic.length,moored:traffic.filter(b=>b.moored).length,autumnTemple:true,moving:traffic.filter(b=>!b.moored).length,settlement:settlementStats,architecture:{...architectureStats,willowSoftPassage:false,willowFreeSway:true,willowTipClearanceMetres:[1.5,2.0],referenceWillow:{s:referenceWillow.s,off:referenceWillow.off,leafBlades:referenceWillow.leafBlades,twigs:referenceWillow.twigs,mirrored:true}},fisher:fisherStats,surface:{...floating.stats,...lotus.stats},riverbed:riverbed.stats()}),reset,interact:doInteract};

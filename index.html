@@ -4,13 +4,54 @@
 *{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#e0e0d6;font-family:"Noto Serif TC","Songti TC","Georgia",serif;color:#29343a}canvas{display:block;width:100%;height:100%;touch-action:none}#view{position:absolute;inset:0}#paper{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 40%,transparent 55%,rgba(38,55,65,.21) 100%);mix-blend-mode:multiply}.brand{position:absolute;left:clamp(18px,4vw,54px);top:clamp(18px,4vh,40px);text-shadow:0 1px 5px #e3e8dc,.4px .4px #e6e1d0;pointer-events:none}.brand strong{font-size:clamp(31px,5vw,54px);letter-spacing:.18em;font-weight:700;display:block;line-height:1.1}.brand small{font:600 12px/1.9 system-ui;letter-spacing:.24em;color:#394747}.stamp{display:inline-flex;background:#a8503e;color:#fff4db;font-size:12px;letter-spacing:.05em;border:1px solid #a8503e;border-radius:3px;padding:4px;margin-left:7px;vertical-align:top;writing-mode:vertical-rl}.panel{background:rgba(241,238,226,.86);border:1px solid rgba(69,83,82,.22);backdrop-filter:blur(12px);box-shadow:0 3px 18px #21333c24;border-radius:9px}.hud{position:absolute;right:22px;top:24px;display:flex;gap:18px;align-items:center;padding:10px 15px;font:600 13px system-ui}.hud b{font-size:20px;font-weight:500;color:#673d2d;display:block}.hud span{color:#55646b}.hud button{margin-left:2px}.task{position:absolute;left:clamp(18px,4vw,54px);top:clamp(125px,21vh,155px);padding:12px 15px;max-width:270px;pointer-events:none;font:14px/1.5 system-ui}.task b{display:block;color:#883e2d;font-size:12px;letter-spacing:.1em;margin-bottom:3px}.task strong{font-family:serif;font-size:18px}.prompt{position:absolute;bottom:102px;left:50%;transform:translateX(-50%);padding:12px 19px;min-width:210px;text-align:center;display:none;font:600 15px system-ui}.prompt button{margin-top:8px;display:block;width:100%;background:#416064;color:#fff}.footer{position:absolute;bottom:22px;left:22px;right:22px;display:flex;gap:12px;align-items:end;justify-content:space-between;pointer-events:none}.keys{display:flex;gap:5px;padding:8px;pointer-events:auto}.keys button{min-height:48px;min-width:48px;font-size:21px;touch-action:none}.keys button[data-key="ArrowUp"]{background:#385b63;color:white}.keys button[data-key="ArrowDown"]{color:#5c5350}.legend{padding:11px 15px;text-align:right;font:13px/1.6 system-ui;pointer-events:none}.legend b{font-size:18px;font-family:serif}.muted{color:#64746f}.icon{font:500 14px system-ui;min-width:34px;min-height:34px}button{border:1px solid #7a8c8c50;background:#efede2;color:#2c4041;cursor:pointer;border-radius:6px;padding:8px 10px;transition:background .15s;white-space:nowrap;font:600 13px system-ui}button:active{background:#a7bcc1}.toast{position:absolute;left:50%;top:18%;transform:translateX(-50%);padding:10px 16px;opacity:0;transition:opacity .35s;font:600 14px system-ui;pointer-events:none}.load{position:absolute;inset:0;background:#eeeade;display:grid;place-items:center;font:600 19px serif;letter-spacing:.2em;z-index:5}.load small{display:block;letter-spacing:0;font:13px system-ui;text-align:center;margin-top:12px}#pause{display:none;position:absolute;inset:0;place-items:center;background:#16303c38}.pauseCard{padding:24px;text-align:center}.pauseCard h2{margin:0 0 12px}.pauseCard p{font:14px/1.7 system-ui;max-width:290px}.pauseCard button{background:#375960;color:white}#progress{height:3px;background:#546e72;position:absolute;bottom:0;left:0;width:0;opacity:.8}.error{color:#a04830}@media(max-width:650px){.brand{top:16px;left:16px}.brand strong{font-size:34px}.brand small{font-size:10px}.hud{top:14px;right:12px;gap:11px;padding:7px 9px;font-size:11px}.hud b{font-size:16px}.hud button{font-size:12px;padding:5px}.task{left:16px;top:84px;padding:8px 10px;max-width:210px}.task strong{font-size:15px}.task b{font-size:10px}.task{font-size:12px}.footer{left:10px;right:10px;bottom:12px}.legend{padding:8px 10px;font-size:11px}.keys{gap:3px;padding:5px}.keys button{min-width:42px;min-height:42px;font-size:18px}.prompt{bottom:82px}.toast{top:25%}}
 .audioControls{position:absolute;right:22px;top:81px;display:flex;gap:5px;padding:5px;z-index:2}.audioControls a{align-self:center;color:#465b59;font:11px system-ui;text-decoration:underline;padding:3px}.audioControls button{font-size:12px;padding:6px 8px;min-height:31px}@media(max-width:650px){.audioControls{right:12px;top:64px}.audioControls button{font-size:10px;padding:4px 6px}}
 .voyage{border-top:1px solid #84928d60;margin-top:8px;padding-top:6px;font:600 12px/1.55 system-ui;color:#42595b;font-variant-numeric:tabular-nums}.voyage span{display:block}.voyage i{font-style:normal;color:#80604b}@media(max-width:650px){.voyage{font-size:10px;margin-top:5px;padding-top:4px}}
-</style></head><body><main id="view" aria-label="江南水鄉 3D 互動河道"></main><div id="paper"></div>
-<div class="brand"><strong>墨舟<span class="stamp">江南</span></strong><small>INK &amp; RIVER · 正式版 1.00 · 環城 2.00 km</small></div>
+
+/* Quiet title treatment over the live, unfiltered 3D voyage. */
+.titleScreen[hidden],.titleScreen [hidden]{display:none!important}
+.title-mode .brand,.title-mode .hud,.title-mode .task,.title-mode .footer,.title-mode #prompt,.title-mode #progress,.title-mode #toast{display:none!important}
+.title-mode .audioControls{top:24px}
+.titleScreen{position:absolute;inset:0;z-index:1;isolation:isolate;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;padding:clamp(22px,4.5vw,64px) clamp(22px,5.4vw,84px);padding-bottom:calc(clamp(25px,4.7vh,58px) + env(safe-area-inset-bottom));}
+.titleScreen::before{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(20,34,32,.61) 0%,rgba(24,38,35,.35) 28%,transparent 70%),linear-gradient(0deg,rgba(18,34,31,.51),transparent 28%);pointer-events:none}
+.titleHead{margin-top:clamp(12px,5vh,70px);color:#fbf3de;text-shadow:0 2px 22px rgba(18,33,29,.62);align-self:flex-start}
+.titleKicker{font:600 clamp(10px,1.2vw,14px)/1.6 system-ui;letter-spacing:.33em;color:#f3dcab;text-transform:uppercase}
+.titleName{display:flex;align-items:flex-start;gap:14px;margin:.12em 0 .12em;font:700 clamp(82px,12vw,160px)/1.07 "Songti TC","Noto Serif TC",serif;letter-spacing:.115em}
+.titleSeal{display:inline-flex;align-items:center;justify-content:center;background:#aa4c39;color:#fff0d4;border:1px solid #d69569;padding:.60em .39em;box-shadow:0 2px 8px #302a3b3b;writing-mode:vertical-rl;font:700 clamp(15px,2.2vw,28px)/1.1 serif;letter-spacing:.12em;border-radius:4px;margin-top:.56em}
+.titleSubtitle{color:#f1e2c3;letter-spacing:.27em;font:600 clamp(20px,3vw,34px)/1.6 serif;margin:.04em 0 0}
+.titleRule{display:block;width:86px;height:1px;margin-top:18px;background:linear-gradient(90deg,#d8bd7f,transparent)}
+.titleCaption{margin:12px 0;color:#e8e0cd;letter-spacing:.14em;font:400 clamp(12px,1.3vw,16px)/1.6 serif}
+.titleActions{align-self:flex-start;pointer-events:auto;color:#f9efd9;width:min(100%,310px)}
+.titleStart{width:100%;padding:15px 28px;border:1px solid rgba(239,230,197,.84);border-radius:3px;color:#243d39;background:#f1e8d2;font:700 19px/1.25 serif;letter-spacing:.18em;box-shadow:0 6px 22px #10211d50;transition:background .2s,transform .2s}
+.titleStart:hover{background:#fff5db;transform:translateY(-1px)}.titleStart:focus-visible,.titleListen:focus-visible{outline:3px solid #f5d48b;outline-offset:4px}
+.titleStart small{display:block;font:500 10px/1.6 system-ui;letter-spacing:.23em;margin-top:4px;color:#65776e}
+.titleListen{background:rgba(31,49,45,.66);padding:10px 15px;color:#f4e7cb;border-color:#f0e4cb50;margin-top:9px;width:100%;border-radius:3px;font-size:13px}
+.titleAudioHint{font:12px/1.6 system-ui;min-height:19px;margin:8px 0 0;color:#f0ebd7;text-shadow:0 1px 4px #0f2921}
+.titleVoyage{display:flex;align-items:center;gap:8px;font:600 11px/1.5 system-ui;color:#f5dfae;letter-spacing:.13em;margin-bottom:13px;text-shadow:0 1px 4px #122924}
+.titleDot{display:block;width:6px;height:6px;border-radius:50%;background:#f2d38f;box-shadow:0 0 8px #ffe4a4;animation:quietPulse 3s ease-in-out infinite}
+@keyframes quietPulse{50%{opacity:.45}}
+@media(max-width:650px){.title-mode .audioControls{top:14px}.titleScreen{padding:70px 22px calc(22px + env(safe-area-inset-bottom))}.titleScreen::before{background:linear-gradient(180deg,rgba(16,31,30,.5),transparent 46%),linear-gradient(0deg,rgba(15,32,29,.62),transparent 30%)}.titleHead{margin-top:clamp(0px,1.4vh,15px)}.titleName{font-size:clamp(76px,17vw,116px)}.titleSubtitle{font-size:22px}.titleActions{width:min(100%,310px);align-self:center}.titleCaption{font-size:12px}.titleStart{padding:12px 22px}.titleVoyage{margin-bottom:9px}.titleAudioHint{font-size:11px}.titleRule{margin-top:10px}}
+@media(max-height:500px) and (orientation:landscape){.titleScreen{padding:15px 25px 17px}.titleHead{margin-top:5px}.titleName{font-size:clamp(55px,10vh,85px)}.titleSubtitle{font-size:18px}.titleCaption,.titleRule{display:none}.titleActions{max-width:230px}.titleStart{padding:8px 18px;font-size:17px}.titleVoyage{margin-bottom:4px}.titleListen{padding:5px 10px}}
+@media(prefers-reduced-motion:reduce){.titleDot{animation:none}}
+</style></head><body class="title-mode"><main id="view" aria-label="江南水鄉 3D 互動河道"></main><div id="paper"></div>
+<div class="brand"><strong>墨舟<span class="stamp">江南</span></strong><small>INK &amp; RIVER · 正式版 1.01 · 環城 2.00 km</small></div>
 <div class="hud panel"><div><span>分數</span><b id="score">0</b></div><div><span>乘客</span><b id="passengers">0/1</b></div><button id="pauseBtn" class="icon" title="暫停">Ⅱ</button><button id="reset" class="icon" title="重試">重來</button></div>
 <div class="audioControls panel"><button id="musicToggle" aria-label="切換背景音樂">配樂 ♪</button><button id="fxToggle" aria-label="切換音效">音效 開</button><a href="./art/audio/field/ATTRIBUTION.txt" target="_blank" rel="noopener" title="實錄音效來源與授權">音源</a></div>
 <div class="task panel"><b id="taskDistrict">煙雨古鎮 ・ 第 1 圈</b><strong id="taskTitle">前往桃花渡</strong><div id="taskText">靠近左岸碼頭，接載等候的客人。</div><div class="voyage"><span id="voyageDistance">本圈 0 m / 2,000 m</span><i id="dockDistance">距碼頭 13 m</i></div></div>
 <div class="toast panel" id="toast"></div><div id="prompt" class="prompt panel"><span id="promptText"></span><button id="interact">接載乘客</button></div>
 <div class="footer"><div class="keys panel" aria-label="划船控制"><button data-key="ArrowLeft" aria-label="向左">◀</button><button data-key="ArrowUp" aria-label="划船前進">▲</button><button data-key="ArrowDown" aria-label="減速或後退">▼</button><button data-key="ArrowRight" aria-label="向右">▶</button></div><div class="legend panel"><b id="speed">靜候</b><br>方向鍵 / WASD <span class="muted">｜E 靠岸</span></div></div><div id="progress"></div>
+<section id="titleScreen" class="titleScreen" aria-label="墨舟開場畫面" hidden>
+  <header class="titleHead">
+    <div class="titleKicker">INK &amp; RIVER · 1.01</div>
+    <h1 class="titleName">墨舟<span class="titleSeal">江南</span></h1>
+    <p class="titleSubtitle">江南水鄉</p>
+    <span class="titleRule"></span>
+    <p class="titleCaption">煙雨入畫，一葉扁舟慢行。</p>
+  </header>
+  <div class="titleActions">
+    <div class="titleVoyage"><i class="titleDot"></i>自動巡航中 · 環城 2 公里</div>
+    <button class="titleStart" id="titleStart">開始遊戲<small>BEGIN YOUR VOYAGE</small></button>
+    <button id="titleListen" class="titleListen" aria-label="開啟配樂與環境音">♪ 開啟聲音</button>
+    <p id="titleAudioHint" class="titleAudioHint" aria-live="polite">點一下開啟聲音，即可聆聽自動巡航</p>
+  </div>
+</section>
 <div class="load" id="load"><div>墨香入水<small>正在載入立體江南河道與手繪材質…</small></div></div>
 <div id="pause"><div class="pauseCard panel"><h2>且停一會</h2><p>順著河水慢慢划。靠近碼頭時按 E 接客或讓客人下船。留意往來船隻。</p><button id="resume">繼續欣賞</button></div></div>
 <script>
@@ -21,4 +62,4 @@
  window.addEventListener('unhandledrejection',e=>fail(e.reason?.message||e.reason));
 })();
 </script>
-<script type="module" src="./game.js?v=10000"></script></body></html>
+<script type="module" src="./game.js?v=10001"></script></body></html>

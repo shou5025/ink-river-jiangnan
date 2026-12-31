@@ -97,8 +97,8 @@ export function createRiverSound(source,musicButton,fxButton){
  }
  if(musicButton)musicButton.onclick=()=>{start();musicOn=!musicOn;sync();};
  if(fxButton)fxButton.onclick=()=>{start();fxOn=!fxOn;sync();};
- globalThis.window?.addEventListener('pointerdown',e=>{if(e.target!==musicButton&&e.target!==fxButton)start();},{once:true});
- globalThis.window?.addEventListener('keydown',()=>start(),{once:true});
+ globalThis.window?.addEventListener('pointerdown',e=>{if(e.target!==musicButton&&e.target!==fxButton)start();});
+ globalThis.window?.addEventListener('keydown',()=>{if(!started||(ctx&&ctx.state!=='running')||(musicOn&&!music.stats().playing))start();});
  globalThis.document?.addEventListener('visibilitychange',sync);labels();
- return{start,splash,drip,leaf,dock,bump,update,pause:p=>{paused=p;sync();},stats:()=>({started,musicOn,fxOn,...music.stats(),recordedEffects:fieldBuffers.size,recordedLoops:fieldLoops.size,rainLevel})};
+ return{start,splash,drip,leaf,dock,bump,update,pause:p=>{paused=p;sync();},stats:()=>({started,musicOn,fxOn,contextRunning:ctx?.state==='running',...music.stats(),recordedEffects:fieldBuffers.size,recordedLoops:fieldLoops.size,rainLevel})};
 }
