@@ -1,10 +1,11 @@
-import {GraphicsBudget,compactEvents,createGpuMonitor} from './performance.js?v=10108';
+import {GraphicsBudget,compactEvents,createGpuMonitor,renderPixelRatio} from './performance.js?v=10110';
+import {createWaterEventBins,createWaterNoiseMaps} from './water-budget.js?v=10110';
 import {createWillowBudget} from './willow-lod.js?v=10108';
 import {retargetSeatedLegs,SEATED_LIFT} from './seated-rower.js?v=10003';
 import {titleCruise,advanceTitleCruise,titlePassingOffset} from './title-cruise.js?v=10104';
 import {waterCausticGLSL,causticFoldAtlas} from './water-caustic.js?v=10108';
 import {sunVisibilityGLSL,riverMaskGLSL,dawnZoneGLSL} from './sun-visibility.js?v=9943';
-import {createDrizzle,drizzleAt} from './drizzle.js?v=10004';
+import {createDrizzle,drizzleAt} from './drizzle.js?v=10110';
 import {makeOilPaperUmbrella,openOilPaperUmbrella} from './oil-paper-umbrella.js?v=10007';
 import {mapleCrownPlan} from './maple-tree.js?v=9930';
 import {makeRoofContact,makeRoofFascia} from './roof-join.js?v=9928';
@@ -105,7 +106,7 @@ THREE.ShaderChunk.fog_vertex=THREE.ShaderChunk.fog_vertex.replace('vFogDepth = -
 THREE.ShaderChunk.fog_fragment=THREE.ShaderChunk.fog_fragment.replace('gl_FragColor.rgb = mix','fogFactor *= (1.0 - .52 * clamp(vInkHighClearance,0.,1.))*(1.0 - .15*clamp(vInkMapleLowRelief,0.,1.)*smoothstep(12.,28.,vFogDepth))*(1.-.20*clamp(vLakeUpperZone,0.,1.)*smoothstep(1.7,5.5,vLakeUpperHeight)*smoothstep(12.,32.,vFogDepth));\n gl_FragColor.rgb = mix');
 
 let renderer;try{renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});}catch(e){document.getElementById('load').innerHTML='<div class="error">無法啟動 3D 畫面<small>此瀏覽器尚未提供 WebGL 2。請在支援硬體加速的 Chrome、Safari 或 Edge 開啟。</small></div>';throw e}
-renderer.setPixelRatio(Math.min(devicePixelRatio,graphics.profile.pixel));renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(renderPixelRatio(graphics,innerWidth,innerHeight,devicePixelRatio));renderer.setSize(innerWidth,innerHeight);
 renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.77;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;
 $('view').appendChild(renderer.domElement);
 const camera=new THREE.PerspectiveCamera(57,innerWidth/innerHeight,.12,1700);
@@ -2967,8 +2968,9 @@ function createWaveNormals(){
  for(let i=0;i<n*n;i++){bytes[i*4]=Math.round(127.5+127*gradients[i*2]/mx);bytes[i*4+1]=Math.round(127.5+127*gradients[i*2+1]/mx);bytes[i*4+2]=255;bytes[i*4+3]=255}
  const tex=new THREE.DataTexture(bytes,n,n,THREE.RGBAFormat,THREE.UnsignedByteType);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.magFilter=THREE.LinearFilter;tex.minFilter=THREE.LinearMipmapLinearFilter;tex.generateMipmaps=true;tex.needsUpdate=true;return tex;
 }
-const waveNormals=createWaveNormals();
+const waveNormals=createWaveNormals(),eventBins=createWaterEventBins(),waterNoise=createWaterNoiseMaps();
 const waterField=windFieldGLSL+`
+ uniform highp usampler2D eventTiles;uniform vec2 eventTileOrigin;uniform float eventMaskComplete;
  uniform float viewerS;uniform float time;uniform int paddleCount,leafCount,dripCount,trackCount;uniform vec4 wakeBoats[6];uniform vec4 wakeParams[6];uniform vec4 paddleRipples[14];uniform vec4 leafRipples[32];uniform vec4 dripRipples[16];uniform vec4 trackRipples[24];uniform vec2 trackDirs[24];uniform sampler2D fluidTexture;uniform vec2 fluidOrigin,fluidSize;
  vec2 logicalXZ(vec2 w){float a=atan(-w.y,w.x+318.3098861838);float ss=a*318.3098861838;ss+=floor((viewerS-ss)/2000.+.5)*2000.;return vec2(length(w+vec2(318.3098861838,0.))-318.3098861838,-ss);}
  float sqr(float x){return x*x;}
@@ -3073,20 +3075,23 @@ const waterField=windFieldGLSL+`
    float fade=smoothstep(.015,.115,min(min(uv.x,1.-uv.x),min(uv.y,1.-uv.y)));
    vec4 local=vec4(0.);
    if(fade>.001){vec4 raw=texture2D(fluidTexture,clamp(uv,vec2(.002),vec2(.998)));local=vec4((raw.x-.50196)*.48,(raw.yz-.50196)*2.,raw.w);}
-   for(int i=0;i<6;i++)w+=boatField(p,wakeBoats[i],wakeParams[i])*(1.-fade*.42);
-   for(int i=0;i<14;i++){if(i>=paddleCount)break;w+=paddleField(p,paddleRipples[i])*(1.-fade*.83);}
-   for(int i=0;i<32;i++){if(i>=leafCount)break;w+=leafField(p,leafRipples[i]);}
-   for(int i=0;i<16;i++){if(i>=dripCount)break;w+=dripField(p,dripRipples[i]);}
-   for(int i=0;i<24;i++){if(i>=trackCount)break;w+=trailField(p,trackRipples[i],trackDirs[i])*(1.-fade*.76);}
+   ivec2 tile=ivec2(floor((p-eventTileOrigin)/5.));uvec4 mask=uvec4(0u);
+   if(all(greaterThanEqual(tile,ivec2(0)))&&all(lessThan(tile,ivec2(32,64))))mask=texelFetch(eventTiles,tile,0);
+   else if(eventMaskComplete<.5)mask=uvec4(0xffffffffu);
+   if((mask.r&63u)!=0u)for(int i=0;i<6;i++)if((mask.r&(1u<<uint(i)))!=0u)w+=boatField(p,wakeBoats[i],wakeParams[i])*(1.-fade*.42);
+   if((mask.r>>6u)!=0u)for(int i=0;i<14;i++){if(i>=paddleCount)break;if((mask.r&(1u<<uint(i+6)))!=0u)w+=paddleField(p,paddleRipples[i])*(1.-fade*.83);}
+   if(mask.g!=0u)for(int i=0;i<32;i++){if(i>=leafCount)break;if((mask.g&(1u<<uint(i)))!=0u)w+=leafField(p,leafRipples[i]);}
+   if(mask.b!=0u)for(int i=0;i<16;i++){if(i>=dripCount)break;if((mask.b&(1u<<uint(i)))!=0u)w+=dripField(p,dripRipples[i]);}
+   if(mask.a!=0u)for(int i=0;i<24;i++){if(i>=trackCount)break;if((mask.a&(1u<<uint(i)))!=0u)w+=trailField(p,trackRipples[i],trackDirs[i])*(1.-fade*.76);}
    return w+local*fade;
  }
 `;
 const water=new Reflector(ringWater(),{
  textureWidth:Math.min(1280,Math.round(innerWidth*.92)),textureHeight:Math.min(800,Math.round(innerHeight*.92)),clipBias:.004,multisample:0,textureType:THREE.UnsignedByteType,color:0x78929e,
- shader:{name:'inkWaterV10004',uniforms:{reflectionEnabled:{value:1},softShadows:{value:1},shadowSamples:{value:12},paddleCount:{value:0},leafCount:{value:0},dripCount:{value:0},trackCount:{value:0},reducedMist:{value:0},color:{value:null},tDiffuse:{value:null},textureMatrix:{value:null},time:{value:0},viewerS:{value:0},lotusContact:{value:lotusContact},wakeBoats:{value:waterBoats},wakeParams:{value:waterBoatParams},paddleRipples:{value:waterPaddles},leafRipples:{value:waterLeaves},dripRipples:{value:waterDrips},trackRipples:{value:waterTrack},trackDirs:{value:waterTrackDirs},fluidTexture:{value:fluid.texture},fluidOrigin:{value:fluid.origin},fluidSize:{value:fluid.size},bedColor:{value:null},bedDepth:{value:null},depthNear:{value:camera.near},depthFar:{value:camera.far},sunShadowMap:{value:null},sunShadowMatrix:{value:sun.shadow.matrix},shadowReady:{value:0},waterSunDir:{value:SUN_DIR},waveNormals:{value:waveNormals}},
+ shader:{name:'inkWaterV10004',uniforms:{eventTiles:{value:eventBins.texture},eventTileOrigin:{value:eventBins.origin},eventMaskComplete:eventBins.complete,waterNoiseTex:{value:waterNoise.noise},waterCellsTex:{value:waterNoise.cells},reflectionEnabled:{value:1},softShadows:{value:1},shadowSamples:{value:12},paddleCount:{value:0},leafCount:{value:0},dripCount:{value:0},trackCount:{value:0},reducedMist:{value:0},color:{value:null},tDiffuse:{value:null},textureMatrix:{value:null},time:{value:0},viewerS:{value:0},lotusContact:{value:lotusContact},wakeBoats:{value:waterBoats},wakeParams:{value:waterBoatParams},paddleRipples:{value:waterPaddles},leafRipples:{value:waterLeaves},dripRipples:{value:waterDrips},trackRipples:{value:waterTrack},trackDirs:{value:waterTrackDirs},fluidTexture:{value:fluid.texture},fluidOrigin:{value:fluid.origin},fluidSize:{value:fluid.size},bedColor:{value:null},bedDepth:{value:null},depthNear:{value:camera.near},depthFar:{value:camera.far},sunShadowMap:{value:null},sunShadowMatrix:{value:sun.shadow.matrix},shadowReady:{value:0},waterSunDir:{value:SUN_DIR},waveNormals:{value:waveNormals}},
  vertexShader:`uniform mat4 textureMatrix;varying vec4 vUv;varying vec4 refractClip;varying vec3 wPos;`+waterField+`
  void main(){vec3 world=(modelMatrix*vec4(position,1.)).xyz;vec4 surf=field(logicalXZ(world.xz));vec3 moved=position; moved.z+=surf.x*.83;vUv=textureMatrix*vec4(position,1.); wPos=(modelMatrix*vec4(moved,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(moved,1.);refractClip=gl_Position; }`,
- fragmentShader:`uniform int shadowSamples;uniform float reflectionEnabled,softShadows;uniform float reducedMist;uniform vec4 lotusContact[28];uniform sampler2D tDiffuse;uniform sampler2D bedColor;uniform sampler2D bedDepth;uniform float depthNear,depthFar;uniform sampler2D sunShadowMap;uniform mat4 sunShadowMatrix;uniform float shadowReady;uniform vec3 waterSunDir;uniform sampler2D waveNormals;uniform vec3 color;varying vec4 vUv;varying vec4 refractClip;varying vec3 wPos;`+waterField+sunVisibilityGLSL+dawnZoneGLSL+`
+ fragmentShader:`uniform int shadowSamples;uniform float reflectionEnabled,softShadows;uniform float reducedMist;uniform vec4 lotusContact[28];uniform sampler2D tDiffuse;uniform sampler2D bedColor;uniform sampler2D bedDepth;uniform float depthNear,depthFar;uniform sampler2D sunShadowMap;uniform mat4 sunShadowMatrix;uniform float shadowReady;uniform vec3 waterSunDir;uniform sampler2D waveNormals,waterNoiseTex,waterCellsTex;uniform vec3 color;varying vec4 vUv;varying vec4 refractClip;varying vec3 wPos;`+waterField+sunVisibilityGLSL+dawnZoneGLSL+`
  // Soft local hull contact shadow. This is separate from the displaced
  // mirror reflection and remains present when the vessel stops rowing.
  float hullShade(vec2 p,vec4 wave){
@@ -3177,8 +3182,8 @@ const water=new Reflector(ringWater(),{
  return vec2(mix(.38,v.x,v.y),v.x*v.y);
  }
  float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
- float noise(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),u.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),u.x),u.y);}
- float cells(vec2 x){vec2 i=floor(x),f=fract(x);float a=8.,b=8.;for(int y=-1;y<=1;y++)for(int z=-1;z<=1;z++){vec2 g=vec2(float(z),float(y));vec2 r=g+vec2(hash(i+g),hash(i+g+17.2))-.5-f;float d=dot(r,r);if(d<a){b=a;a=d;}else if(d<b)b=d;}return b-a;}
+ float noise(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*(3.-2.*f);return texture2D(waterNoiseTex,(i+u+.5)/128.).r;}
+ float cells(vec2 x){return texture2D(waterCellsTex,x/32.).r;}
  void main(){
  vec2 p=logicalXZ(wPos.xz),uv=vUv.xy/vUv.w;vec4 surf=field(p);
  vec3 V=normalize(cameraPosition-wPos);float dist=length(cameraPosition-wPos);
@@ -3222,7 +3227,7 @@ const water=new Reflector(ringWater(),{
  ref=mix(ref,ref*skyRoll*skyTint,nonWarm*smoothstep(.23,.56,refY)*mix(.84,.56,openLake));
  vec3 deep=mix(vec3(.018,.110,.027),vec3(.090,.153,.115),marsh),sand=mix(vec3(.20,.36,.16),vec3(.52,.45,.26),marsh);float algae=.19+.51*noise(p*.19+vec2(time*.004,0.))+.30*noise(p*.78);float algaeBloom=smoothstep(.37,.78,noise(p*.16+vec2(.017*time,0.))*.68+noise(p*.54)*.32);
  float grains=noise(p*1.35+vec2(.03*time,0.))*.14+noise(p*3.6)*.065;
- float c0=cells(p*1.45+vec2(.19*sin(p.y*.73+time*.40),time*.083));float c1=cells(p*2.61+vec2(time*.063,.23*sin(p.x*.61-time*.51)));float caustic=pow(max(0.,1.-c0*5.8),3.)*(.36+.64*pow(max(0.,1.-c1*5.3),2.));
+ float caustic=0.;if(shallow>.001){float c0=cells(p*1.45+vec2(.19*sin(p.y*.73+time*.40),time*.083));float c1=cells(p*2.61+vec2(time*.063,.23*sin(p.x*.61-time*.51)));caustic=pow(max(0.,1.-c0*5.8),3.)*(.36+.64*pow(max(0.,1.-c1*5.3),2.));}
  float bed=smoothstep(.66,.89,noise(p*2.4))*shallow;
  vec3 body=mix(deep,sand,shallow*.88)+vec3(grains*.045,grains*.16,grains*.060);body+=vec3(.034,.077,.009)*algae*(1.-marsh*.86);body=mix(body,vec3(.083,.20,.039),algaeBloom*.20*(1.-marsh*.93));
  body+=vec3(.32,.46,.35)*caustic*shallow*.18*(1.-fres);body-=bed*vec3(.06,.075,.07);
@@ -3470,7 +3475,8 @@ function updateMorning(s,t){
  if(morning.composite.uniforms.lotusHorizonMist)morning.composite.uniforms.lotusHorizonMist.value=smoothStepJS(780,835,at)*(1-smoothStepJS(1090,1140,at));
  if(morning.composite.uniforms.mapleLowClarity)morning.composite.uniforms.mapleLowClarity.value=smoothStepJS(1110,1140,at)*(1-smoothStepJS(1306,1320,at));
  if(morning.composite.uniforms.marshHorizonMist)morning.composite.uniforms.marshHorizonMist.value=.65*smoothStepJS(1525,1552,at)*(1-smoothStepJS(1610,1660,at));
- if(Math.abs(s-lastShadowS)>graphics.profile.shadowDistance||t-lastShadowT>graphics.profile.shadowInterval){
+ const shadowThrottle=graphics.ema>49?1.85:graphics.ema>38?1.4:1;
+ if(Math.abs(s-lastShadowS)>graphics.profile.shadowDistance*shadowThrottle||t-lastShadowT>graphics.profile.shadowInterval*shadowThrottle){
   lastShadowS=s;lastShadowT=t;sun.target.position.copy(stableShadowTarget(s));sun.position.copy(sun.target.position).addScaledVector(SUN_DIR,80);sun.target.updateMatrixWorld();
   for(const q of staticChunks)shadowGroup(q.group,Math.abs(routeDelta(q.at,s))<125);
   for(const q of wideSectorMeshes)shadowGroup(q.o,Math.abs(routeDelta(q.at,s))<SECTOR*.5+82,true);
@@ -3906,7 +3912,7 @@ traffic.forEach(ob=>{if(ob.customer){const q=marketCustomerMotion(ob,0,half);ob.
 const wetPaddleMaterial=m.warm.clone();wetPaddleMaterial.side=THREE.DoubleSide;
 wetPaddleMaterial.onBeforeCompile=sh=>{
  const u=water.material.uniforms;
- for(const key of ['viewerS','time','wakeBoats','wakeParams','paddleRipples','leafRipples','dripRipples','trackRipples','trackDirs','fluidTexture','fluidOrigin','fluidSize','paddleCount','leafCount','dripCount','trackCount'])sh.uniforms[key]=u[key];
+ for(const key of ['eventTiles','eventTileOrigin','eventMaskComplete','viewerS','time','wakeBoats','wakeParams','paddleRipples','leafRipples','dripRipples','trackRipples','trackDirs','fluidTexture','fluidOrigin','fluidSize','paddleCount','leafCount','dripCount','trackCount'])sh.uniforms[key]=u[key];
  sh.vertexShader='varying vec3 wetPaddleWorld;\n'+sh.vertexShader;
  sh.vertexShader=sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n wetPaddleWorld=(modelMatrix*vec4(transformed,1.)).xyz;');
  sh.fragmentShader='varying vec3 wetPaddleWorld;\n'+waterField+'\n'+sh.fragmentShader;
@@ -4124,7 +4130,7 @@ function updateWaterEffects(t,s,speed,dt){
  for(const e of trail){const age=t-e.birth;if(age<0||age>10.5||e.power<.02)continue;track[count].set(e.x,e.z,age,e.power);dirs[count].copy(e.dir);count++;}u.trackCount.value=count;
  const hulls=[{x:boat.position.x,z:boat.position.z,dx:playerDir.x,dz:playerDir.y,speed:Math.abs(speed),length:4.3,width:1.65}];
  for(const b of near){const d=boatDirection(b.p.rotation.y);hulls.push({x:b.p.position.x,z:b.p.position.z,dx:d.x,dz:d.y,speed:b.speed,length:b.length,width:b.width})}
- fluid.advance(dt,s,center(s)+offset,hulls);bankSpray.update(t,s,fluid);u.fluidOrigin.value.copy(fluid.origin);u.fluidSize.value.copy(fluid.size);u.time.value=t;u.viewerS.value=s;
+ fluid.advance(dt,s,center(s)+offset,hulls);bankSpray.update(t,s,fluid);u.fluidOrigin.value.copy(fluid.origin);u.fluidSize.value.copy(fluid.size);u.time.value=t;u.viewerS.value=s;eventBins.update(s,u);
 }
 const rainBridgeRoofs=[36,112,184,1395].map(at=>({at,spec:bridgeProfile(at)}));
 const drizzle=createDrizzle(scene,{center,half,world:(x,y,z)=>ringPoint(v3(x,y,z)),surface:(x,z,time)=>riverSurfaceHeight(x,z,time,fluid),ground:naturalBankY,wind:()=>windGust.value,waterField,waterUniforms:water.material.uniforms,impact:(x,z,power)=>fluid.impulse(x,z,power,.10,0),blocked:(ss,x)=>{for(const {at,spec} of rainBridgeRoofs){const bx=x-center(at);if(Math.abs(routeDelta(at,ss))<spec.depth*.5&&Math.abs(bx)<spec.outer)return bridgeDeckY(spec,bx)+.08;}if(Math.abs(ss-s)<2.35&&Math.abs(x-boat.position.x)<.76)return .85;for(const b of traffic)if(Math.abs(ss-b.s)<b.length*.45&&Math.abs(x-b.p.position.x)<b.width*.46)return b.type===1?.58:1.28;return null;}});
@@ -4231,8 +4237,8 @@ function cameraDesired(s,offset){
 }
 
 let lastPlantTick=-100,lastFishTick=-100,lastAudioTick=-100,lastHudTick=-100;
-function reflectResize(){const target=water.getRenderTarget();const p=graphics.profile,scale=Math.min(1,graphics.pixel/p.pixel);target.setSize(Math.max(256,Math.min(1280,Math.round(innerWidth*p.reflection*scale))),Math.max(192,Math.min(800,Math.round(innerHeight*p.reflection*scale))));}
-function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);riverbed.resize(innerWidth,innerHeight);morning.resize(innerWidth,innerHeight);reflectResize();}
+function reflectResize(){const target=water.getRenderTarget();const p=graphics.profile,scale=Math.min(1,renderer.getPixelRatio()/p.pixel);target.setSize(Math.max(256,Math.min(1280,Math.round(innerWidth*p.reflection*scale))),Math.max(192,Math.min(800,Math.round(innerHeight*p.reflection*scale))));}
+function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);applyGraphics();}
 function applyEffects(){
  water.material.uniforms.reflectionEnabled.value=effects.reflection?1:0;
  water.material.uniforms.softShadows.value=effects.softShadows?1:0;
@@ -4248,9 +4254,9 @@ $('effectClose').onclick=()=>{$('effectPanel').hidden=true;$('effectsToggle').se
 for(const input of $('effectPanel').querySelectorAll('input[data-effect]'))input.addEventListener('change',()=>{effects[input.dataset.effect]=input.checked;applyEffects();});
 $('effectRestore').onclick=()=>{for(const k of Object.keys(effects))effects[k]=true;applyEffects();};
 function applyGraphics(){
- const p=graphics.profile;renderer.setPixelRatio(Math.min(devicePixelRatio,graphics.pixel));
+ const p=graphics.profile;renderer.setPixelRatio(renderPixelRatio(graphics,innerWidth,innerHeight,devicePixelRatio));
  water.material.uniforms.shadowSamples.value=p.shadowSamples;
- morning.setQuality(p);riverbed.setQuality(p);lotus.setQuality(p);reflectResize();
+ const scale=Math.min(1,renderer.getPixelRatio()/p.pixel);morning.setQuality(p);riverbed.setQuality({...p,bed:p.bed*scale});lotus.setQuality(p);reflectResize();
  const name=graphics.mode==='auto'?'自動 · '+p.name:p.name;
  $('qualityToggle').textContent='畫質 '+name;$('qualityToggle').title='切換 自動、精緻、流暢、省效能';
 }
@@ -4330,7 +4336,7 @@ function frame(now){requestAnimationFrame(frame);const raw=now-last,dt=Math.max(
  if(sun.shadow.map){water.material.uniforms.sunShadowMap.value=sun.shadow.map.texture;water.material.uniforms.shadowReady.value=1;}
  const renderEnd=performance.now();
  perfTimes.simulation=simEnd-frameStart;perfTimes.world=worldEnd-simEnd;perfTimes.underwater=bedEnd-worldEnd;perfTimes.render=renderEnd-bedEnd;
- if(perfDisplay&&Math.floor(now/300)!==Math.floor((now-raw)/300))$('perfPanel').textContent=graphics.stats().fps+' FPS · '+graphics.profile.name+' · '+districts[regionAt(s)]+'\n更新 '+perfTimes.simulation.toFixed(1)+'ms / 場景 '+perfTimes.world.toFixed(1)+'ms / 水下 '+perfTimes.underwater.toFixed(1)+'ms / 提交 '+perfTimes.render.toFixed(1)+'ms\nGPU '+(gpuMonitor.ms===null?'未提供':gpuMonitor.ms.toFixed(1)+'ms')+' · 繪製 '+renderer.info.render.calls+' · 解析度 '+Math.round(renderer.getPixelRatio()*100)+'%';
+ if(perfDisplay&&Math.floor(now/300)!==Math.floor((now-raw)/300))$('perfPanel').textContent=graphics.stats().fps+' FPS · '+graphics.profile.name+' · '+districts[regionAt(s)]+'\n更新 '+perfTimes.simulation.toFixed(1)+'ms / 場景 '+perfTimes.world.toFixed(1)+'ms / 水下 '+perfTimes.underwater.toFixed(1)+'ms / 提交 '+perfTimes.render.toFixed(1)+'ms\nGPU '+(gpuMonitor.ms===null?'未提供':gpuMonitor.ms.toFixed(1)+'ms')+' · 繪製 '+renderer.info.render.calls+' · 三角面 '+(renderer.info.render.triangles/1e6).toFixed(2)+'M\n3D 解析度 '+renderer.domElement.width+'×'+renderer.domElement.height+' · '+Math.round(renderer.getPixelRatio()*100)+'%';
 }
 // Thin willow foliage transmits a small portion of daylight. Cast its
 // moving geometry into the same shadow map, including the actual wind;
@@ -4443,4 +4449,4 @@ reflectedLight.indirectDiffuse += material.diffuseColor*${stoneReceiver?"reflect
 const willowBudget=createWillowBudget(scene,willowLeafMaterial,willowTwigMaterial);scene.updateMatrixWorld(true);const mirrorOriginal=water.onBeforeRender;water.onBeforeRender=(...args)=>effects.reflection?willowBudget.reflection(()=>mirrorOriginal.apply(water,args)):undefined;
 const gpuMonitor=createGpuMonitor(renderer.getContext(),perfDisplay);if(perfDisplay)renderer.info.autoReset=false;
 applyEffects();applyGraphics();if(perfDisplay)$('perfPanel').hidden=false;updateTask();$('load').style.display='none';$('titleScreen').hidden=false;riverSound.start();syncTitleAudio();setInterval(syncTitleAudio,700);requestAnimationFrame(frame);
-window.__boatGame={state:()=>({s,performance:{...graphics.stats(),effects:{...effects},cpu:{...perfTimes},gpuMs:gpuMonitor.ms,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,willow:willowBudget.stats(),pixel:renderer.getPixelRatio(),waterTriangles:drawnWaterTriangles,fullWaterTriangles:waterWindow.fullTriangles},wind:{gust:windGust.value,exposure:windExposure(s)},titleMode,autopilot:titleMode,titlePlan:{...titlePlan},mountains:farMountains.stats,weather:{...drizzle.stats(),umbrellas:umbrellaCount,landCapeCount,oldTownRainWalkers:oldTownRainWalkers.length,rainCapeCrew:traffic.filter(b=>b.npcRainCape?.visible).length},wildlife:{frogs:pondFrogs.stats(),...dragonflies.stats(),butterflies:butterflies.stats(),...surfaceFish.stats(),fishRippleCount,smallBirds:treeBirds.stats(),kingfishers:kingfishers.stats()},audio:riverSound.stats(),camera:{...cameraSafety,wideRouteFollow:true,farClip:camera.far},leafImpacts,settledLeaves:{total:settledCount,visible:settledMeshes.reduce((n,o)=>n+o.count,0),falling:fallingMeshes.reduce((n,o)=>n+o.count,0),species:leafGeos.length,bySpecies:fallingMeshes.map(o=>o.count),totalBySpecies:leafSpeciesDrops.slice(),peachDriftPetals:peachSurfacePetals.count,treeSources:emitters.length,canopyReleasePoints:emitters.reduce((n,e)=>n+(e.canopy?.length||0),0),overWaterReleasePoints:emitters.reduce((n,e)=>n+(e.canopy?.filter(p=>p.waterward).length||0),0),independentTreeClocks:true,targetPerSecond:9,peachTargetPerSecond:22,gust:windGust.value},splash:{bankImpacts:bankSpray.stats(),spray:splashCount,drips:dripCount,impacts:dropImpacts,paddle:{...paddleStats,underwater:{...wetPaddleStats}}},lighting:{...morning.stats,stableDirectRendering:airProfile.reduced,atmosphere:airProfile,bakedSelfOcclusion:true,stableHumanProbes:stableHumanProbes.length,localLanternLights:lanternLights.length,shadowResolution:sun.shadow.mapSize.x,texelStableShadows:true,dynamicCastShadows:true,waterProjectedShadows:true},lap:Math.floor(s/ROUTE_LENGTH)+1,district:districts[regionAt(s)],route:{...routeStats,reaches:REACHES,marketStretch,waterMarket:{boats:waterMarketPlan.length,customerBoats:marketCustomerPlan.length,wares:MARKET_WARES},hydrangeaStretch,magnolia: magnoliaGrove.userData,natural:{willowSlabCount,willowGrassClumps,reedCount,reedEdgeCount,islandReedCount,farReedCount,marshIslets:marshIslets.length,marshWalks:marshWalks.length,walkPlanks,cranes:cranes.length,fishermen:naturalFishermen.length,carriages:carriages.length},lotusTower:true,lotusTowerHeight:lotusTower.userData.lotusPagodaHeight,lotusTowerAt:LOTUS_PAGODA_S,pagodaAccess:lotusTower.userData.pagodaAccess,lotusBridgeAt:LOTUS_BRIDGE_S,bridgeTypes:bridgePlatforms.map(b=>b.kind),templeReach:{start:350,end:450,station:397,buildings:riversideTempleCampus.length},straightReaches:[{start:SECTOR+20,end:SECTOR+91},{start:5*SECTOR+20,end:5*SECTOR+91}],lotusBasin:{length:290,maxWidth:2*half(940),station:"荷花池"}},offset,speed,score,trip,missed,lateStops,aboard,near:near?.index??null,loaded:true,fluid:fluid.stats(),models:{roles:humanRoleStats,independentNpcArms:!!npcTang?.userData.independentNpcArms,independentNpcCrewArms:!!npcWorkerTang?.userData.independentNpcArms,rigged:!!rowerRig.bones,player:rowerRig.gender,maleCrew:traffic.filter(b=>b.rigInfo.gender==='man').length,seatedCrew:traffic.filter(b=>b.seatedCrew).length,femaleCrew:traffic.filter(b=>b.rigInfo.gender==='woman').length,shortSleeves:traffic.filter(b=>b.rigInfo.shortSleeves).length,idleRigs:dockIdle.filter(q=>q.bones).length+townPeople.filter(q=>q.rig.bones).length,bridgePedestrians:bridgeWalkers.length,bridgeWalkersVisible},traffic:traffic.length,moored:traffic.filter(b=>b.moored).length,autumnTemple:true,moving:traffic.filter(b=>!b.moored).length,settlement:settlementStats,architecture:{...architectureStats,willowSoftPassage:false,willowFreeSway:true,willowTipClearanceMetres:[1.5,2.0],referenceWillow:{s:referenceWillow.s,off:referenceWillow.off,leafBlades:referenceWillow.leafBlades,twigs:referenceWillow.twigs,mirrored:true}},fisher:fisherStats,surface:{...floating.stats,...lotus.stats},riverbed:riverbed.stats()}),reset,interact:doInteract};
+window.__boatGame={state:()=>({s,performance:{...graphics.stats(),effects:{...effects},cpu:{...perfTimes},gpuMs:gpuMonitor.ms,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,willow:willowBudget.stats(),waterBins:eventBins.stats(),pixel:renderer.getPixelRatio(),waterTriangles:drawnWaterTriangles,fullWaterTriangles:waterWindow.fullTriangles},wind:{gust:windGust.value,exposure:windExposure(s)},titleMode,autopilot:titleMode,titlePlan:{...titlePlan},mountains:farMountains.stats,weather:{...drizzle.stats(),umbrellas:umbrellaCount,landCapeCount,oldTownRainWalkers:oldTownRainWalkers.length,rainCapeCrew:traffic.filter(b=>b.npcRainCape?.visible).length},wildlife:{frogs:pondFrogs.stats(),...dragonflies.stats(),butterflies:butterflies.stats(),...surfaceFish.stats(),fishRippleCount,smallBirds:treeBirds.stats(),kingfishers:kingfishers.stats()},audio:riverSound.stats(),camera:{...cameraSafety,wideRouteFollow:true,farClip:camera.far},leafImpacts,settledLeaves:{total:settledCount,visible:settledMeshes.reduce((n,o)=>n+o.count,0),falling:fallingMeshes.reduce((n,o)=>n+o.count,0),species:leafGeos.length,bySpecies:fallingMeshes.map(o=>o.count),totalBySpecies:leafSpeciesDrops.slice(),peachDriftPetals:peachSurfacePetals.count,treeSources:emitters.length,canopyReleasePoints:emitters.reduce((n,e)=>n+(e.canopy?.length||0),0),overWaterReleasePoints:emitters.reduce((n,e)=>n+(e.canopy?.filter(p=>p.waterward).length||0),0),independentTreeClocks:true,targetPerSecond:9,peachTargetPerSecond:22,gust:windGust.value},splash:{bankImpacts:bankSpray.stats(),spray:splashCount,drips:dripCount,impacts:dropImpacts,paddle:{...paddleStats,underwater:{...wetPaddleStats}}},lighting:{...morning.stats,stableDirectRendering:airProfile.reduced,atmosphere:airProfile,bakedSelfOcclusion:true,stableHumanProbes:stableHumanProbes.length,localLanternLights:lanternLights.length,shadowResolution:sun.shadow.mapSize.x,texelStableShadows:true,dynamicCastShadows:true,waterProjectedShadows:true},lap:Math.floor(s/ROUTE_LENGTH)+1,district:districts[regionAt(s)],route:{...routeStats,reaches:REACHES,marketStretch,waterMarket:{boats:waterMarketPlan.length,customerBoats:marketCustomerPlan.length,wares:MARKET_WARES},hydrangeaStretch,magnolia: magnoliaGrove.userData,natural:{willowSlabCount,willowGrassClumps,reedCount,reedEdgeCount,islandReedCount,farReedCount,marshIslets:marshIslets.length,marshWalks:marshWalks.length,walkPlanks,cranes:cranes.length,fishermen:naturalFishermen.length,carriages:carriages.length},lotusTower:true,lotusTowerHeight:lotusTower.userData.lotusPagodaHeight,lotusTowerAt:LOTUS_PAGODA_S,pagodaAccess:lotusTower.userData.pagodaAccess,lotusBridgeAt:LOTUS_BRIDGE_S,bridgeTypes:bridgePlatforms.map(b=>b.kind),templeReach:{start:350,end:450,station:397,buildings:riversideTempleCampus.length},straightReaches:[{start:SECTOR+20,end:SECTOR+91},{start:5*SECTOR+20,end:5*SECTOR+91}],lotusBasin:{length:290,maxWidth:2*half(940),station:"荷花池"}},offset,speed,score,trip,missed,lateStops,aboard,near:near?.index??null,loaded:true,fluid:fluid.stats(),models:{roles:humanRoleStats,independentNpcArms:!!npcTang?.userData.independentNpcArms,independentNpcCrewArms:!!npcWorkerTang?.userData.independentNpcArms,rigged:!!rowerRig.bones,player:rowerRig.gender,maleCrew:traffic.filter(b=>b.rigInfo.gender==='man').length,seatedCrew:traffic.filter(b=>b.seatedCrew).length,femaleCrew:traffic.filter(b=>b.rigInfo.gender==='woman').length,shortSleeves:traffic.filter(b=>b.rigInfo.shortSleeves).length,idleRigs:dockIdle.filter(q=>q.bones).length+townPeople.filter(q=>q.rig.bones).length,bridgePedestrians:bridgeWalkers.length,bridgeWalkersVisible},traffic:traffic.length,moored:traffic.filter(b=>b.moored).length,autumnTemple:true,moving:traffic.filter(b=>!b.moored).length,settlement:settlementStats,architecture:{...architectureStats,willowSoftPassage:false,willowFreeSway:true,willowTipClearanceMetres:[1.5,2.0],referenceWillow:{s:referenceWillow.s,off:referenceWillow.off,leafBlades:referenceWillow.leafBlades,twigs:referenceWillow.twigs,mirrored:true}},fisher:fisherStats,surface:{...floating.stats,...lotus.stats},riverbed:riverbed.stats()}),reset,interact:doInteract};
