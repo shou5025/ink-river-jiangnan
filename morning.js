@@ -175,9 +175,34 @@ ${riverMaskGLSL}
    float hw=5.4+.95*sin(b+1.)+.35*sin(3.*b)+15.1*smoothstep(820.,880.,at)*(1.-smoothstep(1040.,1110.,at))+19.2*marsh;
    float canal=1.-smoothstep(hw-.55,hw+.12,abs(rx-mid));
    float u=rx-mid-riverWind*.18,v=rs-riverWind;
-   float waves=.54+.23*sin(v*.61+u*.86)+.17*sin(v*1.12-u*.53)+.08*sin(v*2.2+u*2.7);
-   float wisps=smoothstep(.32,.77,waves);
-   return canal*wisps*exp(-max(0.,p.y)*mix(2.8,1.82,oldTownMist(p)));
+   // Broad irregular banks drift lengthwise and across the water. A soft
+   // second frequency breaks them up without turning them into dots.
+   float waves=.48+.29*sin(v*.39+u*.72+.65*sin(u*.51))+ .18*sin(v*.83-u*.38)+.08*sin(v*1.47+u*.91);
+   float wisps=smoothstep(.27,.77,waves);
+   float height=exp(-max(0.,p.y)*1.55)*(1.-smoothstep(.72,1.65,p.y));
+   return canal*wisps*height;
+  }
+  // Instead of uniform samples from the camera (which almost all miss
+  // a thin surface layer at six samples), sample the actual segment of
+  // the unobstructed view ray within 1.65m of the river. Four samples
+  // at EVERY quality level preserve the same smoke density and motion.
+  float surfaceVaporTau(vec3 eye,vec3 dir,float total){
+   float end=min(total,76.),start=0.;
+   if(abs(dir.y)<.00001){if(eye.y>=1.65||eye.y<-.12)return 0.;}
+   else{
+    float a=(-.12-eye.y)/dir.y,b=(1.65-eye.y)/dir.y;
+    start=max(0.,min(a,b));end=min(end,max(a,b));
+   }
+   float len=end-start;if(len<=0.)return 0.;
+   float tau=0.;
+   for(int j=0;j<4;j++){
+    float at=start+len*(float(j)+.5)*.25;
+    vec3 p=eye+dir*at;
+    float town=oldTownMist(p);
+    float fade=1.-smoothstep(45.,76.,at);
+    tau+=riverVapor(p)*mix(.057,.255,town)*fade*len*.25;
+   }
+   return tau;
   }
   // One neutral mist volume along the actual ray. Do not apply a
   // separate veil based on the height/material of the destination.
@@ -194,11 +219,10 @@ ${riverMaskGLSL}
     float h=exp(-y*y)*(1.-smoothstep(4.8,7.1,p.y));
     float drifting=.58+.25*sin(p.x*.43+p.z*.36-riverWind*.24)+.15*sin(p.z*.77+p.y*.82+riverWind*.10);
     float w=.26+.74*smoothstep(.22,.78,drifting);
-    float low=riverVapor(p)*(1.-smoothstep(.12,1.32,p.y));
     float distanceFade=1.-smoothstep(19.,32.,run*t);
-    tau+=(town*h*w*.037+low*.079)*distanceFade*run/float(max(1,mistSamples));
+    tau+=town*h*w*.017*distanceFade*smoothstep(2.5,9.,run*t)*run/float(max(1,mistSamples));
    }
-   return .31*(1.-exp(-tau/.31));
+   return tau+surfaceVaporTau(eye,dir,total);
   }
   // A camera ray intersecting an actual local fog volume receives fog
   // only over its path through the moving ellipsoid, capped by scene depth.
@@ -245,16 +269,18 @@ ${riverMaskGLSL}
 
    float nearFog=(1.-exp(-d*.082))*(1.-smoothstep(23.,78.,d));
    float lowMist=exp(-max(0.,wp.y)*.59),vapor=.79+.15*sin(wp.x*.42+wp.z*.29+clock*.20)+.06*sin(wp.z*.77-clock*.17);
-   float density=nearFog*(.035+.11*lowMist)*vapor*(1.+.30*oldTownMist(wp)*lowMist);
+   float townSurface=oldTownMist(wp);
+   float density=nearFog*(.035+.11*lowMist)*vapor*(1.-townSurface);
    c=mix(c,vec3(.39,.49,.40),clamp(density*.78*(1.-.69*marshClarity)*postStrength,0.,mix(.10,.13,oldTownMist(wp))));
    float localFog=ambientRiverMist(wp);
-   float pocketFog=crossingFog(wp);
    float oldFogZone=oldTownMist(cameraWorld[3].xyz);
-   float opacity=(1.-(1.-localFog)*(1.-pocketFog))*postStrength*(1.-.60*marshClarity);
-   // Leave the boatman and darker wood legible in the morning haze.
-   // Smooth optical compression cannot produce a hard cutoff plane.
-   float merged=.30*(1.-exp(-opacity/.30));
-   c=mix(c,mix(vec3(.54,.61,.56),vec3(.45,.52,.48),oldFogZone),merged);
+   // Combine extinction in one continuous volume instead of applying
+   // independent, flattening colour washes. The former camera-crossing
+   // pocket is intentionally omitted; only actual river air remains.
+   float tau=localFog*postStrength*(1.-.60*marshClarity);
+   float cap=mix(.23,.38,oldFogZone);
+   float merged=cap*(1.-exp(-tau/cap));
+   c=mix(c,mix(vec3(.54,.61,.56),vec3(.60,.66,.61),oldFogZone),merged);
    // Direct scattering is already depth-integrated and attenuated; retain
    // the lit pockets after the neutral ambient veil.
    c+=sampleLight(vUv,min(64.,length(rayView))/64.)*visibleShaft*postStrength;
