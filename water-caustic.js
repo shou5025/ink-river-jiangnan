@@ -31,7 +31,7 @@ export function causticFoldAtlas(size=256,cells=6){
 // traced back to the live river, with the same analytical crest phases
 // as waterField, and its local heightfield correction from the fluid.
 export const waterCausticGLSL=`
-uniform float bounceClock,bounceViewer;
+uniform float bounceClock,bounceViewer,bounceEnabled;
 uniform sampler2D bounceFluid;
 uniform sampler2D bounceFoldAtlas;
 uniform vec2 bounceFluidOrigin,bounceFluidSize;
@@ -63,27 +63,27 @@ void bounceWaves(vec3 source,out vec3 n,out vec3 hessian,out float h){
  n=normalize(vec3(-worldGradient.x,1.,-worldGradient.y));h*=.83;
 }
 vec3 reflectedRiverLightStyled(vec3 p,vec3 normalView,vec3 sunDir,mat4 lightMatrix,sampler2D shadowMap,vec2 shadowSize,float stoneReceiver){
- if(p.y<=.055||p.y>6.6||dawnSunDisc(p)<.025)return vec3(0.);
+ if(bounceEnabled<.5||p.y<=.055||p.y>6.6||dawnSunDisc(p)<.025)return vec3(0.);
+ // Distant receivers need only their ambient/daylight response. Stone
+ // keeps its distinct medium-distance reflected waves.
+ float receiverDistance=length(cameraPosition-p);
+ float distanceFade=1.-smoothstep(mix(32.,60.,stoneReceiver),mix(55.,90.,stoneReceiver),receiverDistance);
+ if(distanceFade<.001)return vec3(0.);
  vec3 L=normalize(sunDir),R=reflect(-L,vec3(0.,1.,0.));
- vec3 approximateSource=p-R*(p.y/max(.10,R.y));approximateSource.y=.055;
- // The first guess must be near the actual river, then refine the
- // reflection direction using its evolving normal, not a painted pattern.
- if(solarRiverMask(approximateSource)<.001)return vec3(0.);
- vec3 n,H;float h;bounceWaves(approximateSource,n,H,h);
- vec3 ray=reflect(-L,n);
- vec2 flatSlope=R.xz/max(.15,R.y),waveSlope=ray.xz/max(.22,ray.y);
- vec2 refine=(waveSlope-flatSlope)*min(p.y,2.8)*.26;
- float refineLen=length(refine);refine*=min(1.,.65/max(.001,refineLen));
- vec3 source=approximateSource-vec3(refine.x,0.,refine.y);
+ // A fixed world-space water patch illuminates each wall/bridge point.
+ // Ray direction and brightness evolve with waves; the pattern itself
+ // is not reprojected using a viewer-dependent refined source.
+ vec3 source=p-R*(p.y/max(.10,R.y));source.y=.055;
  float water=solarRiverMask(source);
  if(water<.001)return vec3(0.);
- bounceWaves(source,n,H,h);source.y=h+.055;
- vec3 toReceiver=normalize(p-source);ray=reflect(-L,n);
+ vec3 n,H;float h;bounceWaves(source,n,H,h);
+ source.y=h+.055;
+ vec3 ray=reflect(-L,n),toReceiver=normalize(p-source);
  if(ray.y<.055)return vec3(0.);
  float alignment=dot(ray,toReceiver);
  float directional=mix(smoothstep(.63,.96,alignment),smoothstep(.39,.87,alignment),stoneReceiver);
- vec3 incidentView=normalize(mat3(viewMatrix)*(-toReceiver));
- float cosine=max(0.,dot(normalView,incidentView));
+ vec3 worldNormal=normalize(transpose(mat3(viewMatrix))*normalView);
+ float cosine=max(0.,dot(worldNormal,-toReceiver));
  if(cosine<.001||directional<.001)return vec3(0.);
  vec2 visibility=solarVisibility(shadowMap,lightMatrix*vec4(source+vec3(0.,.055,0.),1.),1./shadowSize.x);
  float sun=smoothstep(.24,.93,visibility.x*visibility.y)*dawnSunDisc(source);
@@ -99,10 +99,14 @@ vec3 reflectedRiverLightStyled(vec3 p,vec3 normalView,vec3 sunDir,mat4 lightMatr
   // Project the actual source-water coordinates onto the receiver. The
   // existing ray, normal, canal mask and solar shadow remain mandatory.
   // Moving crests stretch the linked folds and keep line widths varying.
-  vec2 logical=bounceLogical(source.xz);
-  vec2 advection=vec2(.028,-.042)*bounceClock;
-  vec2 warp=vec2(.055*sin(logical.y*.67-bounceClock*.51),.068*sin(logical.x*.92+logical.y*.29+bounceClock*.42));
-  vec2 uv=logical*vec2(.137,.119)+advection+warp+n.xz*.20;
+  // Canonical world coordinates never depend on the camera or its
+  // local fluid-grid origin. Oscillation rocks the ridges in place;
+  // no linear texture scrolling carrying the whole pattern away.
+  float s=mod(atan(-source.z,source.x+318.3098861838)*318.3098861838,2000.);
+  vec2 logical=vec2(length(source.xz+vec2(318.3098861838,0.))-318.3098861838,-s);
+  vec2 oscillation=vec2(.030*sin(bounceClock*.83),.040*sin(bounceClock*.63+.7));
+  vec2 warp=vec2(.045*sin(logical.y*.67-bounceClock*.51),.050*sin(logical.x*.92+logical.y*.29+bounceClock*.42));
+  vec2 uv=logical*vec2(.137,.119)+oscillation+warp;
   vec2 fold=texture2D(bounceFoldAtlas,uv).rg;
   // Tight irregular cores and softer adjacent halation; leave the dark
   // interstices and natural stone texture, instead of a solid bright area.
@@ -117,7 +121,7 @@ vec3 reflectedRiverLightStyled(vec3 p,vec3 normalView,vec3 sunDir,mat4 lightMatr
  // even the shallow average wave receives some grazing reflected light.
  float reflected=mix(min(.28,fresnel),min(.28,max(.062,fresnel)),stoneReceiver);
  float receiving=mix(cosine,pow(cosine,.72),stoneReceiver);
- float energy=sun*water*receiving*directional*fade*reflected*4.35*pattern;
+ float energy=sun*water*receiving*directional*fade*reflected*4.35*pattern*distanceFade;
  return mix(vec3(1.,.87,.62),vec3(1.,.96,.84),stoneReceiver)*min(mix(1.05,2.10,stoneReceiver),energy);
 }
 vec3 reflectedRiverLight(vec3 p,vec3 normalView,vec3 sunDir,mat4 lightMatrix,sampler2D shadowMap,vec2 shadowSize){

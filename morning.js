@@ -12,7 +12,7 @@ export function createMorning(renderer,sun,cinematic=false){
  const target=new THREE.WebGLRenderTarget(2,2,{type,depthBuffer:true,stencilBuffer:false});
  target.depthTexture=new THREE.DepthTexture(2,2,THREE.UnsignedIntType);target.depthTexture.minFilter=target.depthTexture.magFilter=THREE.NearestFilter;
  target.texture.colorSpace=THREE.LinearSRGBColorSpace;target.texture.minFilter=target.texture.magFilter=THREE.LinearFilter;
- const scatter=new THREE.WebGLRenderTarget(2,2,{type,depthBuffer:false,stencilBuffer:false});scatter.texture.minFilter=scatter.texture.magFilter=THREE.LinearFilter;const bloomA=new THREE.WebGLRenderTarget(2,2,{type,depthBuffer:false}),bloomB=new THREE.WebGLRenderTarget(2,2,{type,depthBuffer:false});const brightSeed=new THREE.WebGLRenderTarget(2,2,{type,depthBuffer:false});for(const q of [bloomA,bloomB,brightSeed])q.texture.minFilter=q.texture.magFilter=THREE.LinearFilter;
+ const scatter=new THREE.WebGLRenderTarget(2,2,{type,depthBuffer:false,stencilBuffer:false});scatter.texture.minFilter=scatter.texture.magFilter=THREE.LinearFilter;const bloomA=new THREE.WebGLRenderTarget(2,2,{type,depthBuffer:false}),bloomB=new THREE.WebGLRenderTarget(2,2,{type,depthBuffer:false});const brightSeed=new THREE.WebGLRenderTarget(2,2,{type,depthBuffer:false});const glareTarget=new THREE.WebGLRenderTarget(2,2,{type,depthBuffer:false});for(const q of [bloomA,bloomB,brightSeed,glareTarget])q.texture.minFilter=q.texture.magFilter=THREE.LinearFilter;
  const invProj=new THREE.Matrix4(),cameraWorld=new THREE.Matrix4(),eye=new THREE.Vector3(),lightDir=new THREE.Vector3(),shadowMatrix=new THREE.Matrix4();
  const quadVS='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
  const scattering=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,toneMapped:false,
@@ -114,12 +114,14 @@ ${riverMaskGLSL}
  gl_FragColor=vec4(c,smoothstep(.05,.95,spark));}`});
  const blur=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,toneMapped:false,uniforms:{source:{value:null},direction:{value:new THREE.Vector2()}},vertexShader:quadVS,fragmentShader:`varying vec2 vUv;uniform sampler2D source;uniform vec2 direction;
  void main(){vec3 c=texture2D(source,vUv).rgb*.204164;for(int i=1;i<=5;i++){float n=float(i);float w=exp(-.115*n*n)*.119;c+=(texture2D(source,vUv+direction*n).rgb+texture2D(source,vUv-direction*n).rgb)*w;}gl_FragColor=vec4(c,1.);}`});
+ const glare=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,toneMapped:false,uniforms:{glintTex:{value:brightSeed.texture},scenePixel:{value:new THREE.Vector2(1,1)}},vertexShader:quadVS,fragmentShader:`varying vec2 vUv;uniform sampler2D glintTex;uniform vec2 scenePixel;
+ void main(){float x=0.,y=0.;for(int i=1;i<=5;i++){float k=float(i),w=exp(-.47*k);vec2 dx=vec2(scenePixel.x*k*3.,0.),dy=vec2(0.,scenePixel.y*k*2.4);x+=(texture2D(glintTex,vUv+dx).a+texture2D(glintTex,vUv-dx).a)*w;y+=(texture2D(glintTex,vUv+dy).a+texture2D(glintTex,vUv-dy).a)*w;}gl_FragColor=vec4(min(1.,.38*x+.27*y),0.,0.,1.);}`});
  const composite=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,toneMapped:true,
-  uniforms:{mistSamples:{value:12},aoSamples:{value:8},sceneTex:{value:target.texture},depthTex:{value:target.depthTexture},invProj:{value:invProj},cameraWorld:{value:cameraWorld},clock:{value:0},riverWind:{value:0},mistCenter:{value:Array.from({length:3},()=>new THREE.Vector3())},mistRadius:{value:Array.from({length:3},()=>new THREE.Vector3(4,1.5,6))},mistActive:{value:new Float32Array(3)},lightTex:{value:scatter.texture},bloomTex:{value:bloomA.texture},glintTex:{value:brightSeed.texture},lightPixel:{value:new THREE.Vector2(1,1)},scenePixel:{value:new THREE.Vector2(1,1)},hdr:{value:hdr?1:0},marshClarity:{value:0},highAirClarity:{value:0},lotusUpperClarity:{value:0},lotusHorizonMist:{value:0},mapleLowClarity:{value:0},marshHorizonMist:{value:0},postStrength:{value:1}},
+  uniforms:{mistSamples:{value:12},aoSamples:{value:8},sceneTex:{value:target.texture},depthTex:{value:target.depthTexture},invProj:{value:invProj},cameraWorld:{value:cameraWorld},clock:{value:0},riverWind:{value:0},mistCenter:{value:Array.from({length:3},()=>new THREE.Vector3())},mistRadius:{value:Array.from({length:3},()=>new THREE.Vector3(4,1.5,6))},mistActive:{value:new Float32Array(3)},lightTex:{value:scatter.texture},bloomTex:{value:bloomA.texture},glareTex:{value:glareTarget.texture},shaftEnabled:{value:1},bloomEnabled:{value:1},lightPixel:{value:new THREE.Vector2(1,1)},scenePixel:{value:new THREE.Vector2(1,1)},hdr:{value:hdr?1:0},marshClarity:{value:0},highAirClarity:{value:0},lotusUpperClarity:{value:0},lotusHorizonMist:{value:0},mapleLowClarity:{value:0},marshHorizonMist:{value:0},postStrength:{value:1}},
   vertexShader:quadVS,
   fragmentShader:`
   ${windFieldGLSL}
-  varying vec2 vUv;uniform sampler2D sceneTex,lightTex,bloomTex,depthTex,glintTex;uniform mat4 invProj,cameraWorld;uniform float clock,riverWind,marshClarity,highAirClarity,lotusUpperClarity,lotusHorizonMist,mapleLowClarity,marshHorizonMist;uniform float mistActive[3];uniform vec3 mistCenter[3],mistRadius[3];uniform vec2 lightPixel,scenePixel;uniform float hdr,postStrength;uniform int mistSamples,aoSamples;
+  varying vec2 vUv;uniform sampler2D sceneTex,lightTex,bloomTex,depthTex,glareTex;uniform float shaftEnabled,bloomEnabled;uniform mat4 invProj,cameraWorld;uniform float clock,riverWind,marshClarity,highAirClarity,lotusUpperClarity,lotusHorizonMist,mapleLowClarity,marshHorizonMist;uniform float mistActive[3];uniform vec3 mistCenter[3],mistRadius[3];uniform vec2 lightPixel,scenePixel;uniform float hdr,postStrength;uniform int mistSamples,aoSamples;
   vec3 viewAt(vec2 uv){float d=texture2D(depthTex,clamp(uv,vec2(.001),vec2(.999))).r;vec4 p=invProj*vec4(uv*2.-1.,d*2.-1.,1.);return p.xyz/p.w;}
   // Subtle depth-based contact occlusion at actual junctions (shoes/deck,
   // beams/walls, steps/ground). No fake projected planes in air.
@@ -222,6 +224,8 @@ ${riverMaskGLSL}
    float total=length(delta);if(total<.025)return 0.;
    float run=min(total,32.);vec3 dir=delta/total;
    float tau=0.;
+   float cameraRoute=mod(atan(-eye.z,eye.x+318.3098861838)*318.3098861838,2000.);
+   if(cameraRoute>=270.&&cameraRoute<=1875.)return surfaceVaporTau(eye,dir,total);
    for(int j=0;j<12;j++){
     if(j>=mistSamples)break;float t=(float(j)+.5)/float(max(1,mistSamples));vec3 p=eye+dir*(run*t);
     float town=oldTownMist(p);
@@ -258,26 +262,17 @@ ${riverMaskGLSL}
   }
   // Tiny lens diffraction arms on the few genuine golden peaks, not
   // sprites over the water. Existing wide bloom supplies the soft halo.
-  float goldenGlare(vec2 uv){
-   float x=0.,y=0.;
-   for(int i=1;i<=5;i++){
-    float k=float(i),w=exp(-.47*k);
-    vec2 dx=vec2(scenePixel.x*k*3.0,0.),dy=vec2(0.,scenePixel.y*k*2.4);
-    x+=(texture2D(glintTex,uv+dx).a+texture2D(glintTex,uv-dx).a)*w;
-    y+=(texture2D(glintTex,uv+dy).a+texture2D(glintTex,uv-dy).a)*w;
-   }
-   return min(1.0,.38*x+.27*y);
-  }
+  float goldenGlare(vec2 uv){return texture2D(glareTex,uv).r;}
   void main(){vec3 c=texture2D(sceneTex,vUv).rgb;if(postStrength>.0001){c*=1.-contactAO(vUv)*.38*postStrength;
-   vec3 glowSum=glow(vUv+vec2(scenePixel.x*3.,0.))+glow(vUv-vec2(scenePixel.x*3.,0.))+glow(vUv+vec2(0.,scenePixel.y*3.))+glow(vUv-vec2(0.,scenePixel.y*3.));
+   if(bloomEnabled>.5){vec3 glowSum=glow(vUv+vec2(scenePixel.x*3.,0.))+glow(vUv-vec2(scenePixel.x*3.,0.))+glow(vUv+vec2(0.,scenePixel.y*3.))+glow(vUv-vec2(0.,scenePixel.y*3.));
+   c+=(texture2D(bloomTex,vUv).rgb*.68+glowSum*.017)*postStrength;}
    vec3 rayView=viewAt(vUv);
    float airHeight=(cameraWorld*vec4(rayView,1.)).y;float visibleShaft=mix(.31,.80,smoothstep(.06,.65,airHeight));
-   c+=(texture2D(bloomTex,vUv).rgb*.68+glowSum*.017)*postStrength;
    // Depth-aware foreground river mist, stronger close to the water and
    // with slowly moving density variations. No floating shadow planes.
    vec3 vp=viewAt(vUv),wp=(cameraWorld*vec4(vp,1.)).xyz;float d=-vp.z;
-   float glowObjects=smoothstep(.28,.60,wp.y)*(1.-smoothstep(44.,85.,d))*(1.-oldTownMist(wp));
-   if(glowObjects>.001)c+=softLocalHighlight(vUv)*glowObjects*postStrength;
+   if(bloomEnabled>.5){float glowObjects=smoothstep(.28,.60,wp.y)*(1.-smoothstep(44.,85.,d))*(1.-oldTownMist(wp));
+   if(glowObjects>.001)c+=softLocalHighlight(vUv)*glowObjects*postStrength;}
 
    float nearFog=(1.-exp(-d*.082))*(1.-smoothstep(23.,78.,d));
    float lowMist=exp(-max(0.,wp.y)*.59),vapor=.79+.15*sin(wp.x*.42+wp.z*.29+clock*.20)+.06*sin(wp.z*.77-clock*.17);
@@ -302,10 +297,10 @@ ${riverMaskGLSL}
    c=mix(c,mix(vec3(.54,.61,.56),vec3(.60,.66,.61),oldFogZone),merged);
    // Direct scattering is already depth-integrated and attenuated; retain
    // the lit pockets after the neutral ambient veil.
-   c+=sampleLight(vUv,min(64.,length(rayView))/64.)*visibleShaft*postStrength*(1.-.68*altitudeRelief)*(1.-.15*mapleGroundRelief);
+   if(shaftEnabled>.5)c+=sampleLight(vUv,min(64.,length(rayView))/64.)*visibleShaft*postStrength*(1.-.68*altitudeRelief)*(1.-.15*mapleGroundRelief);
 
    float waterGlareMask=smoothstep(-.24,-.08,airHeight)*(1.-smoothstep(.15,.38,airHeight));
-   if(waterGlareMask>0.)c+=vec3(1.,.69,.25)*goldenGlare(vUv)*.90*postStrength*waterGlareMask;
+   if(bloomEnabled>.5&&waterGlareMask>0.)c+=vec3(1.,.69,.25)*goldenGlare(vUv)*.90*postStrength*waterGlareMask;
    // At the broad lotus basin, the far bank and the mountain backdrop
    // need to meet through the same soft atmospheric volume. Integrate a
    // smooth distance extinction over near-horizontal world-space rays;
@@ -334,9 +329,10 @@ ${riverMaskGLSL}
    #include <colorspace_fragment>
   }`});
  const fxScene=new THREE.Scene(),fxCam=new THREE.OrthographicCamera(-1,1,1,-1,0,2),quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),scattering);quad.frustumCulled=false;fxScene.add(quad);
+ let shaftsEnabled=true,bloomEnabled=true;const setEffects=e=>{shaftsEnabled=e.shafts!==false;bloomEnabled=e.bloom!==false;composite.uniforms.shaftEnabled.value=shaftsEnabled?1:0;composite.uniforms.bloomEnabled.value=bloomEnabled?1:0;};
  let scale=.46;const resize=(w,h)=>{
   const pixel=Math.min(renderer.getPixelRatio?.()??1,1.35),rw=Math.max(320,Math.floor(w*pixel)),rh=Math.max(240,Math.floor(h*pixel));
-  target.setSize(rw,rh);bloomA.setSize(Math.max(96,Math.round(rw*.23)),Math.max(72,Math.round(rh*.23)));bloomB.setSize(bloomA.width,bloomA.height);brightSeed.setSize(bloomA.width,bloomA.height);bright.uniforms.texel.value.set(1/rw,1/rh);scatter.setSize(Math.max(160,Math.round(rw*scale)),Math.max(120,Math.round(rh*scale)));
+  target.setSize(rw,rh);bloomA.setSize(Math.max(96,Math.round(rw*.23)),Math.max(72,Math.round(rh*.23)));bloomB.setSize(bloomA.width,bloomA.height);brightSeed.setSize(bloomA.width,bloomA.height);glareTarget.setSize(bloomA.width,bloomA.height);glare.uniforms.scenePixel.value.set(1/rw,1/rh);bright.uniforms.texel.value.set(1/rw,1/rh);scatter.setSize(Math.max(160,Math.round(rw*scale)),Math.max(120,Math.round(rh*scale)));
   composite.uniforms.lightPixel.value.set(1/scatter.width,1/scatter.height);composite.uniforms.scenePixel.value.set(1/rw,1/rh);
  };
  const setQuality=p=>{scale=p.scatter;scattering.uniforms.airSamples.value=p.airSamples;composite.uniforms.mistSamples.value=p.mistSamples;composite.uniforms.aoSamples.value=p.aoSamples;resize(innerWidth,innerHeight);};
@@ -346,9 +342,9 @@ ${riverMaskGLSL}
   camera.updateMatrixWorld(true);
   invProj.copy(camera.projectionMatrixInverse);cameraWorld.copy(camera.matrixWorld);eye.setFromMatrixPosition(camera.matrixWorld);lightDir.copy(sun.position).sub(sun.target.position).normalize();shadowMatrix.copy(sun.shadow.matrix);scattering.uniforms.clock.value=t;scattering.uniforms.sunPower.value=sun.intensity;scattering.uniforms.airWind.value=wind;scattering.uniforms.shadowTexel.value=1/sun.shadow.mapSize.x;composite.uniforms.clock.value=t;composite.uniforms.riverWind.value=wind;for(let i=0;i<3;i++){const q=mist?.[i];composite.uniforms.mistActive.value[i]=q?.active||0;if(q){composite.uniforms.mistCenter.value[i].copy(q.center);composite.uniforms.mistRadius.value[i].copy(q.radius);}}
   if(sun.shadow.map){scattering.uniforms.shadowReady.value=1;scattering.uniforms.shadowTex.value=sun.shadow.map.texture;}
-  quad.material=scattering;renderer.setRenderTarget(scatter);renderer.render(fxScene,fxCam);
-  quad.material=bright;renderer.setRenderTarget(brightSeed);renderer.render(fxScene,fxCam);quad.material=blur;blur.uniforms.source.value=brightSeed.texture;blur.uniforms.direction.value.set(1.6/bloomA.width,0);renderer.setRenderTarget(bloomB);renderer.render(fxScene,fxCam);blur.uniforms.source.value=bloomB.texture;blur.uniforms.direction.value.set(0,1.6/bloomB.height);renderer.setRenderTarget(bloomA);renderer.render(fxScene,fxCam);
+  if(shaftsEnabled){quad.material=scattering;renderer.setRenderTarget(scatter);renderer.render(fxScene,fxCam);}
+  if(bloomEnabled){quad.material=bright;renderer.setRenderTarget(brightSeed);renderer.render(fxScene,fxCam);quad.material=glare;renderer.setRenderTarget(glareTarget);renderer.render(fxScene,fxCam);quad.material=blur;blur.uniforms.source.value=brightSeed.texture;blur.uniforms.direction.value.set(1.6/bloomA.width,0);renderer.setRenderTarget(bloomB);renderer.render(fxScene,fxCam);blur.uniforms.source.value=bloomB.texture;blur.uniforms.direction.value.set(0,1.6/bloomB.height);renderer.setRenderTarget(bloomA);renderer.render(fxScene,fxCam);}
   quad.material=composite;renderer.setRenderTarget(previous);renderer.render(fxScene,fxCam);
  }
- return {render,resize,setQuality,target,scatter,scattering,composite,bright,blur,stats:{cinematicOptional:true,depthAware:true,samples:30,screenScale:.46,depthBilateral:true,shadowedAirWisps:true,hdr,bloom:true,physicalFog:true,contactAO:true,foregroundMist:true}};
+ return {render,resize,setQuality,setEffects,target,scatter,scattering,composite,bright,blur,stats:{cinematicOptional:true,depthAware:true,samples:30,screenScale:.46,depthBilateral:true,shadowedAirWisps:true,hdr,bloom:true,physicalFog:true,contactAO:true,foregroundMist:true}};
 }

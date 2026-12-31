@@ -1,4 +1,4 @@
-import {waterCausticGLSL} from './water-caustic.js?v=9955';
+import {waterCausticGLSL} from './water-caustic.js?v=10108';
 import {sunVisibilityGLSL,riverMaskGLSL,dawnZoneGLSL} from './sun-visibility.js?v=9943';
 // Environment shadow is filtered at the actual shaded body location.
 // Self-occlusion uses current world-space pose proxy volumes: no lagging
