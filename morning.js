@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {windFieldGLSL} from './wind-field.js?v=10103';
+import {windFieldGLSL} from './wind-field.js?v=10105';
 import {sunVisibilityGLSL,riverMaskGLSL,dawnZoneGLSL} from './sun-visibility.js?v=9943';
 // Depth-aware single-scattering approximation. The lit air is integrated along the actual
 // camera ray up to the first opaque surface; no textured "light cones" or floating shadow cards.
@@ -16,11 +16,11 @@ export function createMorning(renderer,sun,cinematic=false){
  const invProj=new THREE.Matrix4(),cameraWorld=new THREE.Matrix4(),eye=new THREE.Vector3(),lightDir=new THREE.Vector3(),shadowMatrix=new THREE.Matrix4();
  const quadVS='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
  const scattering=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,toneMapped:false,
-  uniforms:{depthTex:{value:target.depthTexture},shadowTex:{value:null},shadowReady:{value:0},airSamples:{value:30},reachGain:{value:1},invProj:{value:invProj},cameraWorld:{value:cameraWorld},eye:{value:eye},sunDir:{value:lightDir},sunTint:{value:sun.color},sunPower:{value:sun.intensity},shadowMatrix:{value:shadowMatrix},clock:{value:0},airWind:{value:0},shadowTexel:{value:1/2048}},
+  uniforms:{depthTex:{value:target.depthTexture},shadowTex:{value:null},shadowReady:{value:0},airSamples:{value:30},reachGain:{value:1},lotusUpperClarity:{value:0},invProj:{value:invProj},cameraWorld:{value:cameraWorld},eye:{value:eye},sunDir:{value:lightDir},sunTint:{value:sun.color},sunPower:{value:sun.intensity},shadowMatrix:{value:shadowMatrix},clock:{value:0},airWind:{value:0},shadowTexel:{value:1/2048}},
   vertexShader:quadVS,
   fragmentShader:`
   varying vec2 vUv;
-  uniform sampler2D depthTex,shadowTex;uniform float shadowReady,clock,airWind,shadowTexel,reachGain,sunPower;uniform int airSamples;
+  uniform sampler2D depthTex,shadowTex;uniform float shadowReady,clock,airWind,shadowTexel,reachGain,sunPower,lotusUpperClarity;uniform int airSamples;
   uniform mat4 invProj,cameraWorld,shadowMatrix;uniform vec3 eye,sunDir,sunTint;
   float rnd(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 ${sunVisibilityGLSL}
@@ -39,7 +39,7 @@ ${dawnZoneGLSL}
    float pockets=smoothstep(.24,.78,broad*.74+detail*.26);
    float h=(p.y-1.55)/3.00;float low=exp(-h*h);
    float high=1.-smoothstep(7.5,13.,p.y);
-   return (.003+.022*low)*(.27+.73*pockets)*high;
+   return (.003+.022*low)*(.27+.73*pockets)*high*(1.-.20*lotusUpperClarity*smoothstep(2.65,5.5,p.y));
   }
   // Project a reflected ray back onto the true navigable water region.
   // No light is bounced from a bank, building or imaginary infinite plane.
@@ -115,11 +115,11 @@ ${riverMaskGLSL}
  const blur=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,toneMapped:false,uniforms:{source:{value:null},direction:{value:new THREE.Vector2()}},vertexShader:quadVS,fragmentShader:`varying vec2 vUv;uniform sampler2D source;uniform vec2 direction;
  void main(){vec3 c=texture2D(source,vUv).rgb*.204164;for(int i=1;i<=5;i++){float n=float(i);float w=exp(-.115*n*n)*.119;c+=(texture2D(source,vUv+direction*n).rgb+texture2D(source,vUv-direction*n).rgb)*w;}gl_FragColor=vec4(c,1.);}`});
  const composite=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,toneMapped:true,
-  uniforms:{mistSamples:{value:12},aoSamples:{value:8},sceneTex:{value:target.texture},depthTex:{value:target.depthTexture},invProj:{value:invProj},cameraWorld:{value:cameraWorld},clock:{value:0},riverWind:{value:0},mistCenter:{value:Array.from({length:3},()=>new THREE.Vector3())},mistRadius:{value:Array.from({length:3},()=>new THREE.Vector3(4,1.5,6))},mistActive:{value:new Float32Array(3)},lightTex:{value:scatter.texture},bloomTex:{value:bloomA.texture},glintTex:{value:brightSeed.texture},lightPixel:{value:new THREE.Vector2(1,1)},scenePixel:{value:new THREE.Vector2(1,1)},hdr:{value:hdr?1:0},marshClarity:{value:0},highAirClarity:{value:0},lotusHorizonMist:{value:0},mapleLowClarity:{value:0},marshHorizonMist:{value:0},postStrength:{value:1}},
+  uniforms:{mistSamples:{value:12},aoSamples:{value:8},sceneTex:{value:target.texture},depthTex:{value:target.depthTexture},invProj:{value:invProj},cameraWorld:{value:cameraWorld},clock:{value:0},riverWind:{value:0},mistCenter:{value:Array.from({length:3},()=>new THREE.Vector3())},mistRadius:{value:Array.from({length:3},()=>new THREE.Vector3(4,1.5,6))},mistActive:{value:new Float32Array(3)},lightTex:{value:scatter.texture},bloomTex:{value:bloomA.texture},glintTex:{value:brightSeed.texture},lightPixel:{value:new THREE.Vector2(1,1)},scenePixel:{value:new THREE.Vector2(1,1)},hdr:{value:hdr?1:0},marshClarity:{value:0},highAirClarity:{value:0},lotusUpperClarity:{value:0},lotusHorizonMist:{value:0},mapleLowClarity:{value:0},marshHorizonMist:{value:0},postStrength:{value:1}},
   vertexShader:quadVS,
   fragmentShader:`
   ${windFieldGLSL}
-  varying vec2 vUv;uniform sampler2D sceneTex,lightTex,bloomTex,depthTex,glintTex;uniform mat4 invProj,cameraWorld;uniform float clock,riverWind,marshClarity,highAirClarity,lotusHorizonMist,mapleLowClarity,marshHorizonMist;uniform float mistActive[3];uniform vec3 mistCenter[3],mistRadius[3];uniform vec2 lightPixel,scenePixel;uniform float hdr,postStrength;uniform int mistSamples,aoSamples;
+  varying vec2 vUv;uniform sampler2D sceneTex,lightTex,bloomTex,depthTex,glintTex;uniform mat4 invProj,cameraWorld;uniform float clock,riverWind,marshClarity,highAirClarity,lotusUpperClarity,lotusHorizonMist,mapleLowClarity,marshHorizonMist;uniform float mistActive[3];uniform vec3 mistCenter[3],mistRadius[3];uniform vec2 lightPixel,scenePixel;uniform float hdr,postStrength;uniform int mistSamples,aoSamples;
   vec3 viewAt(vec2 uv){float d=texture2D(depthTex,clamp(uv,vec2(.001),vec2(.999))).r;vec4 p=invProj*vec4(uv*2.-1.,d*2.-1.,1.);return p.xyz/p.w;}
   // Subtle depth-based contact occlusion at actual junctions (shoes/deck,
   // beams/walls, steps/ground). No fake projected planes in air.
@@ -185,9 +185,9 @@ ${riverMaskGLSL}
    // Move a veil of elongated vapour into the wind direction, leaving
    // translucent gaps behind the advancing front. Existing depth samples.
    if(gust>.00001){
-    float drift=rx*.36-rs*.66-clock*1.95;
-    float ribbons=smoothstep(.15,.83,.5+.29*sin(drift+.8*sin(rs*.16+clock*.21))+.16*sin(drift*2.2+rx*.17));
-    wisps=mix(wisps,ribbons*.88,gust*.78);
+    float drift=rx*.29-rs*.51-clock*2.25;
+    float ribbons=smoothstep(.26,.80,.5+.34*sin(drift+.65*sin(rs*.16+clock*.21))+.13*sin(drift*2.2+rx*.17));
+    wisps=mix(wisps,ribbons*1.75,gust*.90);
    }
    float height=exp(-max(0.,p.y)*1.55)*(1.-smoothstep(.72,1.65,p.y));
    return canal*wisps*height;
@@ -283,10 +283,11 @@ ${riverMaskGLSL}
    float lowMist=exp(-max(0.,wp.y)*.59),vapor=.79+.15*sin(wp.x*.42+wp.z*.29+clock*.20)+.06*sin(wp.z*.77-clock*.17);
    // The relief applies only to high, distant pixels. At river and
    // human height the original mist computation is exactly unchanged.
+   float lakeUpperKeep=1.-.20*lotusUpperClarity*smoothstep(1.7,5.5,wp.y)*smoothstep(12.,32.,d);
    float altitudeRelief=highAirClarity*smoothstep(2.8,7.5,wp.y)*smoothstep(12.,35.,d);
    float mapleGroundRelief=mapleLowClarity*(1.-smoothstep(2.7,5.8,wp.y))*smoothstep(.12,.42,wp.y)*smoothstep(12.,28.,d);
    float townSurface=oldTownMist(wp);
-   float density=nearFog*(.035+.11*lowMist)*vapor*(1.-townSurface)*(1.-.58*altitudeRelief)*(1.-.15*mapleGroundRelief);
+   float density=nearFog*(.035+.11*lowMist)*vapor*(1.-townSurface)*(1.-.58*altitudeRelief)*(1.-.15*mapleGroundRelief)*lakeUpperKeep;
    c=mix(c,vec3(.39,.49,.40),clamp(density*.78*(1.-.69*marshClarity)*postStrength,0.,mix(.10,.13,oldTownMist(wp))));
    float localFog=ambientRiverMist(wp);
    float oldFogZone=oldTownMist(cameraWorld[3].xyz);
@@ -297,7 +298,7 @@ ${riverMaskGLSL}
    for(int j=0;j<3;j++)cloud+=crossingFog(wp,mistCenter[j],mistRadius[j],mistActive[j]);
    float tau=(localFog+.42*(1.-exp(-cloud/.42)))*postStrength*(1.-.60*marshClarity);
    float cap=mix(.23,.38,oldFogZone);
-   float merged=cap*(1.-exp(-tau/cap))*(1.-.55*altitudeRelief)*(1.-.15*mapleGroundRelief);
+   float merged=cap*(1.-exp(-tau/cap))*(1.-.55*altitudeRelief)*(1.-.15*mapleGroundRelief)*lakeUpperKeep;
    c=mix(c,mix(vec3(.54,.61,.56),vec3(.60,.66,.61),oldFogZone),merged);
    // Direct scattering is already depth-integrated and attenuated; retain
    // the lit pockets after the neutral ambient veil.
@@ -318,7 +319,7 @@ ${riverMaskGLSL}
     float billow=.84+.10*sin(horizonDir.x*13.+horizonDir.z*9.-riverWind*.08)+.06*sin(horizonDir.z*23.-horizonDir.x*7.+clock*.05);
     float horizonTau=max(0.,horizonDistance-38.)*.017*smoothstep(38.,60.,horizonDistance);
     float marshTau=max(0.,horizonDistance-65.)*.014*smoothstep(65.,95.,horizonDistance);
-    float distantMist=.65*max((1.-exp(-horizonTau))*lotusHorizonMist,(1.-exp(-marshTau))*marshHorizonMist)*horizonAngle*billow*postStrength;
+    float distantMist=.65*max((1.-exp(-horizonTau))*lotusHorizonMist,(1.-exp(-marshTau))*marshHorizonMist)*horizonAngle*billow*postStrength*lakeUpperKeep;
     c=mix(c,vec3(.56,.62,.59),distantMist);
    }
    // A gentle depth-aware filmic contrast adjustment. Preserve the mist

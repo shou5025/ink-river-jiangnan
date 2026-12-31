@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {windWaveHeight} from './wind-field.js?v=10103';
+import {windWaveHeight} from './wind-field.js?v=10105';
 import {SECTOR,mod,nearPeriod,ringPoint,yawFor} from './route.js?v=65';
 // Floating vegetation uses the same base wave components and local boat pressure field
 // as the water shader, so the leaves are not painted on the surface.

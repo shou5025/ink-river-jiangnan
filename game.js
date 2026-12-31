@@ -33,9 +33,9 @@ import {makeMagnoliaBloom,makeMagnoliaTree} from './magnolia.js?v=9930';
 import {createBankSpray} from './bank-spray.js?v=40';
 import {clothDrape} from './cloth-drape.js?v=39';
 import {scullPose,scullThrust,advanceNpcScull,npcScullLayout} from './sculling.js?v=9957';
-import {makeMountainLayers} from './mountain-scroll.js?v=10009';
+import {makeMountainLayers} from './mountain-scroll.js?v=10105';
 import {createDragonflies,createFishSurfaceEvents} from './river-wildlife.js?v=77';
-import {createRiverSound} from './river-sound.js?v=10103';
+import {createRiverSound} from './river-sound.js?v=10105';
 import {makeMapleLeaf,makeCurvedPetal,makeSimpleLeaf,makeGinkgoLeaf} from './autumn-leaf.js?v=41';
 import {makeDouli} from './douli.js?v=42';
 import {makeBankShell,dockSafeOffset} from './bank-shell.js?v=24';
@@ -46,9 +46,9 @@ import {createRiverbed} from './riverbed.js?v=10004';
 import {masonryBuilder} from './masonry.js?v=23';
 import {makeWallPlants} from './wallplants.js?v=91';
 import {SECTOR,SECTORS,ROUTE_LENGTH,RADIUS,K,mod,nearPeriod,routeDelta,yawFor,center,half,ringPoint,logicalPoint,bendStatic,repeatSector,placeRingObject,ringWater,createWaterDrawWindow,shapeSectorClone,lotusBasinWidth,baseHalf,baseCenter,straightReachShift} from './route.js?v=10005';
-import {createMorning} from './morning.js?v=10103';
-import {localGust,windExposure,windFieldGLSL} from './wind-field.js?v=10103';
-import {createFloating,riverSurfaceHeight} from './floating.js?v=10103';
+import {createMorning} from './morning.js?v=10105';
+import {localGust,windExposure,windFieldGLSL} from './wind-field.js?v=10105';
+import {createFloating,riverSurfaceHeight} from './floating.js?v=10105';
 import {createLotus} from './lotus.js?v=10004';
 import {RiverFluid} from './fluid.js?v=10004';
 import {clone as cloneSkeleton} from './vendor/SkeletonUtils.js';
@@ -84,20 +84,21 @@ const v3=(x,y,z)=>new THREE.Vector3(x,y,z);
 const scene=new THREE.Scene();scene.background=new THREE.Color('#d4d9d1');scene.fog=new THREE.FogExp2('#c4cfca',.0118);
 // Alleviate only higher atmospheric whitening after the old town. The
 // water, bank bases, boat and people keep the same world-space mist.
-const highAirClarity={value:0};
+const highAirClarity={value:0},lotusUpperClarity={value:0};
 function clearHighAirAt(at){return smoothStepJS(190,238,at)*(1-smoothStepJS(1900,1980,at));}
 // Height at the *rendered* vertex comes from view-space position; this
 // respects deformation, instancing, skin animation and mirror cameras.
-THREE.ShaderChunk.fog_pars_vertex=THREE.ShaderChunk.fog_pars_vertex.replace('varying float vFogDepth;','varying float vFogDepth; varying float vInkHighClearance; varying float vInkMapleLowRelief;');
-THREE.ShaderChunk.fog_pars_fragment=THREE.ShaderChunk.fog_pars_fragment.replace('varying float vFogDepth;','varying float vFogDepth; varying float vInkHighClearance; varying float vInkMapleLowRelief;');
+THREE.ShaderChunk.fog_pars_vertex=THREE.ShaderChunk.fog_pars_vertex.replace('varying float vFogDepth;','varying float vFogDepth; varying float vInkHighClearance; varying float vInkMapleLowRelief; varying float vLakeUpperHeight; varying float vLakeUpperZone;');
+THREE.ShaderChunk.fog_pars_fragment=THREE.ShaderChunk.fog_pars_fragment.replace('varying float vFogDepth;','varying float vFogDepth; varying float vInkHighClearance; varying float vInkMapleLowRelief; varying float vLakeUpperHeight; varying float vLakeUpperZone;');
 THREE.ShaderChunk.fog_vertex=THREE.ShaderChunk.fog_vertex.replace('vFogDepth = - mvPosition.z;',`vFogDepth = - mvPosition.z;
  float inkWorldY=cameraPosition.y+dot(viewMatrix[1].xyz,mvPosition.xyz);
  float inkRoute=mod(atan(-cameraPosition.z,cameraPosition.x+318.3098861838)*318.3098861838,2000.);
  float inkOutside=smoothstep(182.,230.,inkRoute)*(1.-smoothstep(1900.,1980.,inkRoute));
  vInkHighClearance=inkOutside*smoothstep(2.8,7.5,inkWorldY);
  float mapleZone=smoothstep(1102.,1132.,inkRoute)*(1.-smoothstep(1298.,1312.,inkRoute));
- vInkMapleLowRelief=mapleZone*(1.-smoothstep(2.7,5.8,inkWorldY))*smoothstep(.12,.42,inkWorldY);`);
-THREE.ShaderChunk.fog_fragment=THREE.ShaderChunk.fog_fragment.replace('gl_FragColor.rgb = mix','fogFactor *= (1.0 - .52 * clamp(vInkHighClearance,0.,1.))*(1.0 - .15*clamp(vInkMapleLowRelief,0.,1.)*smoothstep(12.,28.,vFogDepth));\n gl_FragColor.rgb = mix');
+ vInkMapleLowRelief=mapleZone*(1.-smoothstep(2.7,5.8,inkWorldY))*smoothstep(.12,.42,inkWorldY);
+ vLakeUpperHeight=inkWorldY;vLakeUpperZone=smoothstep(812.,857.,inkRoute)*(1.-smoothstep(1062.,1102.,inkRoute));`);
+THREE.ShaderChunk.fog_fragment=THREE.ShaderChunk.fog_fragment.replace('gl_FragColor.rgb = mix','fogFactor *= (1.0 - .52 * clamp(vInkHighClearance,0.,1.))*(1.0 - .15*clamp(vInkMapleLowRelief,0.,1.)*smoothstep(12.,28.,vFogDepth))*(1.-.20*clamp(vLakeUpperZone,0.,1.)*smoothstep(1.7,5.5,vLakeUpperHeight)*smoothstep(12.,32.,vFogDepth));\n gl_FragColor.rgb = mix');
 
 let renderer;try{renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});}catch(e){document.getElementById('load').innerHTML='<div class="error">無法啟動 3D 畫面<small>此瀏覽器尚未提供 WebGL 2。請在支援硬體加速的 Chrome、Safari 或 Edge 開啟。</small></div>';throw e}
 renderer.setPixelRatio(Math.min(devicePixelRatio,graphics.profile.pixel));renderer.setSize(innerWidth,innerHeight);
@@ -2553,8 +2554,8 @@ function reedWindShader(sh,depth=false){
  vec2 lp=inkWindLogical(p.xz);
  float gust=inkLocalGust(lp,reedTime);
  float wave=sin(lp.x*.40+lp.y*.33-reedTime*1.65);
- float bend=(.075+.045*wave+gust*(.55+.10*wave))*h;
- float flutter=plume*h*(.013+.033*gust)*sin(reedTime*5.1+position.y*7.2+p.z*.63);
+ float bend=(.075+.045*wave+gust*(.83+.14*wave))*h;
+ float flutter=plume*h*(.013+.052*gust)*sin(reedTime*5.1+position.y*7.2+p.z*.63);
  vec2 radial=normalize(p.xz+vec2(318.3098861838,0.));
  vec2 wd=radial*.48+vec2(-radial.y,radial.x)*.88;
  vec3 dir=vec3(wd.x,0.,wd.y);
@@ -2910,7 +2911,7 @@ function updateDistricts(s,t){updateNatural(t,s);for(const e of districtGroups)s
 
 // Distant ink mountain artwork is placed on a sky plane beyond the navigable 3D world.
 const landscape=await loader.loadAsync('./art/mountains.png');landscape.colorSpace=THREE.SRGBColorSpace;
-landscape.wrapS=THREE.MirroredRepeatWrapping;landscape.repeat.x=4;const sky=new THREE.Mesh(new THREE.CylinderGeometry(RADIUS+385,RADIUS+385,450,144,1,true),new THREE.MeshBasicMaterial({map:landscape,depthWrite:false,fog:false,toneMapped:false,side:THREE.BackSide}));sky.material.onBeforeCompile=shader=>{shader.uniforms.airColor={value:new THREE.Color('#c4cfca')};shader.uniforms.highAirClarity=highAirClarity;shader.fragmentShader='uniform vec3 airColor;uniform float highAirClarity;\n'+shader.fragmentShader;shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\nfloat mountainHeight=smoothstep(.15,.57,vMapUv.y);float wisps=.035*sin(vMapUv.x*18.8495559+vMapUv.y*14.)+.025*sin(vMapUv.x*37.6991118-vMapUv.y*21.);float skyHaze=clamp(mix(.64,.22,mountainHeight)+wisps*(1.0-mountainHeight*.65),.16,.72);skyHaze*=1.-.67*highAirClarity*smoothstep(.18,.43,vMapUv.y);diffuseColor.rgb=mix(diffuseColor.rgb,airColor,skyHaze);');};sky.position.set(-RADIUS,145,0);scene.add(sky);const farMountains=makeMountainLayers(scene,landscape,RADIUS,highAirClarity);const island=new THREE.Mesh(new THREE.CircleGeometry(RADIUS-49,96),m.ground);island.rotation.x=-PI/2;island.position.set(-RADIUS,.40,0);scene.add(island);
+landscape.wrapS=THREE.MirroredRepeatWrapping;landscape.repeat.x=4;const sky=new THREE.Mesh(new THREE.CylinderGeometry(RADIUS+385,RADIUS+385,450,144,1,true),new THREE.MeshBasicMaterial({map:landscape,depthWrite:false,fog:false,toneMapped:false,side:THREE.BackSide}));sky.material.onBeforeCompile=shader=>{shader.uniforms.airColor={value:new THREE.Color('#c4cfca')};shader.uniforms.highAirClarity=highAirClarity;shader.uniforms.lotusUpperClarity=lotusUpperClarity;shader.fragmentShader='uniform vec3 airColor;uniform float highAirClarity,lotusUpperClarity;\n'+shader.fragmentShader;shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\nfloat mountainHeight=smoothstep(.15,.57,vMapUv.y);float wisps=.035*sin(vMapUv.x*18.8495559+vMapUv.y*14.)+.025*sin(vMapUv.x*37.6991118-vMapUv.y*21.);float skyHaze=clamp(mix(.64,.22,mountainHeight)+wisps*(1.0-mountainHeight*.65),.16,.72);skyHaze*=1.-.67*highAirClarity*smoothstep(.18,.43,vMapUv.y);skyHaze*=1.-.20*lotusUpperClarity*smoothstep(.182,.24,vMapUv.y);diffuseColor.rgb=mix(diffuseColor.rgb,airColor,skyHaze);');};sky.position.set(-RADIUS,145,0);scene.add(sky);const farMountains=makeMountainLayers(scene,landscape,RADIUS,highAirClarity,lotusUpperClarity);const island=new THREE.Mesh(new THREE.CircleGeometry(RADIUS-49,96),m.ground);island.rotation.x=-PI/2;island.position.set(-RADIUS,.40,0);scene.add(island);
 // Boat-water interaction: real planar reflection, physically-inspired directional waves, Kelvin-style
 // divergent/transverse wakes, and advecting local pressure ripples from the paddle.
 const fluid=new RiverFluid(center,half);
@@ -3035,7 +3036,7 @@ const waterField=windFieldGLSL+`
     +directional(p,vec2(12.5,17.3),.0019,4.5,2.7);
    vec4 w=vec4(base*1.32,0.);
    float wind=inkLocalGust(p,time);
-   if(wind>.00001)w.xyz+=wind*(directional(p,vec2(5.8,10.5),.006,5.6,0.)+directional(p,vec2(9.3,16.7),.003,8.,1.9));
+   if(wind>.00001)w.xyz+=wind*(directional(p,vec2(1.2,2.7),.016,2.9,.4)+directional(p,vec2(5.8,10.5),.014,5.6,0.)+directional(p,vec2(9.3,16.7),.006,8.,1.9));
    vec2 uv=(p-fluidOrigin)/fluidSize;
    float fade=smoothstep(.015,.115,min(min(uv.x,1.-uv.x),min(uv.y,1.-uv.y)));
    vec4 local=vec4(0.);
@@ -3318,6 +3319,14 @@ const water=new Reflector(ringWater(),{
  // A gentle tint of actual reflection under the sun's broad path, rather
  // than a full yellow overlay across every scene.
  result=mix(result,result*vec3(1.24,1.03,.69),area*clamp(.40*lightSlope+.40*sunPath,0.,.67));
+ // A wind front increases the number of small shaded wave faces, as on
+ // a real wind-ruffled lake. Preserve the original highlight BRDF;
+ // darken the actual rippling body only, with no bright spots or overlay.
+ float windFront=inkLocalGust(p,time);
+ if(windFront>.00001){
+  float ruffle=.5+.5*sin(dot(p,vec2(1.2,2.7))-time*2.9+.4);
+  result*=1.-windFront*(.05+.16*ruffle)*(1.-.25*shoreFade);
+ }
  result+=sunFlash;
  // Shadowed water still reflects open sky and diffuse light filtering
  // through the canopy. This is soft and broad, with no direct star flares.
@@ -3404,7 +3413,7 @@ function dawnReach(s){const at=mod(s,ROUTE_LENGTH);return Math.max(.65*willowRea
 function updateMorning(s,t){
  const reach=dawnReach(s),rain=drizzleAt(s);sun.intensity=2.85*(1+.07*reach)*(1-.12*rain);
  const wetland=shallowReach(s);airProfile=atmosphereAt(s,atmosphereMode);
- const at=mod(s,ROUTE_LENGTH),townLight=1-smoothStepJS(180,235,at);oldTownDiffuse.value=townLight*.32;highAirClarity.value=clearHighAirAt(at);
+ const at=mod(s,ROUTE_LENGTH),townLight=1-smoothStepJS(180,235,at);oldTownDiffuse.value=townLight*.32;highAirClarity.value=clearHighAirAt(at);lotusUpperClarity.value=smoothStepJS(820,865,at)*(1-smoothStepJS(1070,1110,at));
  reedWeather.value=Math.max(rain,.82*smoothStepJS(1515,1533,at)*(1-smoothStepJS(1555,1604,at)));
  const fade=airProfile.blend,safe=fade;
  scene.fog.density=.0118-.0064*wetland-.0025*willowReach(s)+.011*fade+.0011*rain;
@@ -3420,6 +3429,8 @@ function updateMorning(s,t){
  morning.composite.uniforms.marshClarity.value=wetland;
  if(morning.composite.uniforms.postStrength)morning.composite.uniforms.postStrength.value=airProfile.postStrength;
  if(morning.composite.uniforms.highAirClarity)morning.composite.uniforms.highAirClarity.value=highAirClarity.value;
+ if(morning.composite.uniforms.lotusUpperClarity)morning.composite.uniforms.lotusUpperClarity.value=lotusUpperClarity.value;
+ if(morning.scattering.uniforms.lotusUpperClarity)morning.scattering.uniforms.lotusUpperClarity.value=lotusUpperClarity.value;
  if(morning.composite.uniforms.lotusHorizonMist)morning.composite.uniforms.lotusHorizonMist.value=smoothStepJS(780,835,at)*(1-smoothStepJS(1090,1140,at));
  if(morning.composite.uniforms.mapleLowClarity)morning.composite.uniforms.mapleLowClarity.value=smoothStepJS(1110,1140,at)*(1-smoothStepJS(1306,1320,at));
  if(morning.composite.uniforms.marshHorizonMist)morning.composite.uniforms.marshHorizonMist.value=.65*smoothStepJS(1525,1552,at)*(1-smoothStepJS(1610,1660,at));
