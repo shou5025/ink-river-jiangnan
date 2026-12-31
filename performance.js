@@ -25,7 +25,7 @@ export class GraphicsBudget{
   if(this.ema>43){this.pixelBad+=seconds;this.pixelGood=0;}
   else if(this.ema<26){this.pixelGood+=seconds;this.pixelBad=0;}
   else{this.pixelBad=Math.max(0,this.pixelBad-seconds);this.pixelGood=0;}
-  const min=this.level===2?.58:this.level===1?.61:.68;
+  const min=this.level===2?.72:this.level===1?.76:.82;
   if((this.mode!=='auto'||this.level===0)&&now-this.lastScaleChange>3000&&this.pixelBad>1.8&&this.pixelFactor>min+.001){
    this.pixelFactor=Math.max(min,this.pixelFactor-.12);this.pixelBad=this.pixelGood=0;this.lastScaleChange=now;return true;
   }
@@ -60,8 +60,3 @@ export function createGpuMonitor(gl,enabled){
   }catch{active=null;}
  },end(){if(!ext||!active)return;try{gl.endQuery(ext.TIME_ELAPSED_EXT);queue.push(active);}catch{}active=null;}};
 }
-
-// A maximum *pixel count*, not just a device pixel ratio, prevents a large
-// high-DPI window from asking the GPU to shade millions of costly water
-// pixels. CSS and interface text retain their native screen sharpness.
-export function renderPixelRatio(g,w,h,dpr=1){const cap=[900000,1350000,2050000][g.level];const area=Math.max(1,w*h);return Math.min(dpr,g.pixel,Math.sqrt(cap/area)*Math.sqrt(g.pixelFactor));}

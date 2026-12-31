@@ -33,7 +33,7 @@
 .audioControls{flex-wrap:wrap;justify-content:flex-end;max-width:calc(100vw - 24px)}.audioControls #qualityToggle{font-size:11px}.perfPanel{position:absolute;z-index:4;top:130px;right:10px;padding:8px;color:#f5f0df;background:#183a36bd;border-radius:5px;white-space:pre;font:11px/1.45 monospace;pointer-events:none}.perfPanel[hidden]{display:none!important}@media(max-width:650px){.audioControls #qualityToggle{font-size:10px}.title-mode .audioControls{max-width:calc(100vw - 24px)}}
 #effectPanel{position:absolute;z-index:8;right:22px;top:126px;width:min(275px,calc(100vw - 24px));box-sizing:border-box;padding:13px 15px;color:#304a48;font-size:14px;max-height:calc(100dvh - 140px);overflow:auto}#effectPanel[hidden]{display:none!important}.title-mode #effectPanel{top:70px}.effectHead{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:700}.effectHead button,#effectRestore{font-size:12px;padding:5px 8px}.effectOption{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid #3b565126;gap:8px}.effectOption input{width:19px;height:19px;accent-color:#375b58}.effectHint{font-size:12px;line-height:1.5;color:#526761;margin:10px 0}@media(max-width:650px){#effectPanel{right:12px;top:112px}.title-mode #effectPanel{top:61px}}
 </style></head><body class="title-mode"><main id="view" aria-label="江南水鄉 3D 互動河道"></main><div id="paper"></div>
-<div class="brand"><strong>墨舟<span class="stamp">江南</span></strong><small>INK &amp; RIVER · 正式版 1.20 · 環城 2.00 km</small></div>
+<div class="brand"><strong>墨舟<span class="stamp">江南</span></strong><small>INK &amp; RIVER · 正式版 1.21 · 環城 2.00 km</small></div>
 <div class="hud panel"><div><span>分數</span><b id="score">0</b></div><div><span>乘客</span><b id="passengers">0/1</b></div><button id="pauseBtn" class="icon" title="暫停">Ⅱ</button><button id="reset" class="icon" title="重試">重來</button></div>
 <div class="audioControls panel"><button id="musicToggle" aria-label="切換背景音樂">配樂 ♪</button><button id="fxToggle" aria-label="切換音效">音效 開</button><button id="qualityToggle" aria-label="切換畫質">畫質 自動</button><button id="effectsToggle" aria-label="個別特效設定" aria-controls="effectPanel" aria-expanded="false">特效</button><a href="./art/audio/field/ATTRIBUTION.txt" target="_blank" rel="noopener" title="實錄音效來源與授權">音源</a></div>
 <section class="panel" id="effectPanel" hidden aria-label="個別特效設定">
@@ -50,7 +50,7 @@
 <div class="footer"><div class="keys panel" aria-label="划船控制"><button data-key="ArrowLeft" aria-label="向左">◀</button><button data-key="ArrowUp" aria-label="划船前進">▲</button><button data-key="ArrowDown" aria-label="減速或後退">▼</button><button data-key="ArrowRight" aria-label="向右">▶</button></div><div class="legend panel"><b id="speed">靜候</b><br>方向鍵 / WASD <span class="muted">｜E 靠岸</span></div></div><div id="progress"></div>
 <section id="titleScreen" class="titleScreen" aria-label="墨舟開場畫面" hidden>
   <header class="titleHead">
-    <div class="titleKicker">INK &amp; RIVER · 1.20</div>
+    <div class="titleKicker">INK &amp; RIVER · 1.21</div>
     <h1 class="titleName">墨舟<span class="titleSeal">江南</span></h1>
     <p class="titleSubtitle">江南水鄉</p>
     <span class="titleRule"></span>
@@ -73,4 +73,4 @@
  window.addEventListener('unhandledrejection',e=>fail(e.reason?.message||e.reason));
 })();
 </script>
-<script type="module" src="./game.js?v=10110"></script></body></html>
+<script type="module" src="./game.js?v=10111"></script></body></html>
