@@ -5,8 +5,8 @@ const makeRng=seed=>()=>{seed=(seed*1664525+1013904223)>>>0;return seed/42949672
 // Atlas left strip is for solid grass blades (with longitudinal veins).
 export function makeMiscanthusAtlas(){
  const cv=document.createElement('canvas');cv.width=cv.height=1024;const c=cv.getContext('2d'),r=makeRng(49109),fuzz=makeRng(76403);c.scale(2,2);
- c.fillStyle='#fffdf1';c.fillRect(12,0,100,512);
- for(let k=0;k<42;k++){c.strokeStyle=k%3?'rgba(142,129,85,.12)':'rgba(255,255,255,.54)';c.lineWidth=.6+r()*1.9;const x=17+r()*90;c.beginPath();c.moveTo(x,0);c.lineTo(x+3*(r()-.5),512);c.stroke();}
+ c.fillStyle='#f7f9ee';c.fillRect(12,0,100,512);
+ for(let k=0;k<42;k++){c.strokeStyle=k%3?'rgba(112,132,101,.13)':'rgba(255,255,255,.54)';c.lineWidth=.6+r()*1.9;const x=17+r()*90;c.beginPath();c.moveTo(x,0);c.lineTo(x+3*(r()-.5),512);c.stroke();}
  // White, densely overlapping silk on a long tapering rachis. Paint the
  // optical coverage independently of colour: transparent texels must also
  // carry pale RGB, so texture filtering never turns the fine fibres black.
@@ -36,14 +36,15 @@ export function makeMiscanthusAtlas(){
 export function makeMiscanthus(coarse=false,far=false,ultra=false){
  const P=[],C=[],I=[],UV=[],spike=[],r=makeRng(188729),rg=(a,b)=>a+(b-a)*r();
  function vertex(p,col,u,v,k=0){P.push(...p.toArray());C.push(col.r,col.g,col.b);UV.push(u,v);spike.push(k);}
- function ribbon(a,b,widthA,widthB,col){const axis=b.clone().sub(a),ort=V(-axis.z,0,axis.x).normalize();if(ort.lengthSq()<.000001)ort.set(1,0,0);const n=P.length/3;
-  for(const [pt,w,v] of [[a,widthA,0],[b,widthB,1]])for(const sign of [-1,1])vertex(pt.clone().addScaledVector(ort,sign*w*.5),col,sign<0?.05:.20,v);I.push(n,n+2,n+1,n+1,n+2,n+3);}
+ function ribbon(a,b,widthA,widthB,col,colB=col){const axis=b.clone().sub(a),ort=V(-axis.z,0,axis.x).normalize();if(ort.lengthSq()<.000001)ort.set(1,0,0);const n=P.length/3;
+  for(const [pt,w,v] of [[a,widthA,0],[b,widthB,1]])for(const sign of [-1,1])vertex(pt.clone().addScaledVector(ort,sign*w*.5),v===0?col:colB,sign<0?.05:.20,v);I.push(n,n+2,n+1,n+1,n+2,n+3);}
  let tuftLeaves=0,plumes=0;
- for(let i=0;i<(ultra?2:far?3:coarse?10:22);i++){const a=rg(0,TAU),h=rg(.58,1.35),bend=rg(.32,.86),root=V(rg(-.15,.15),0,rg(-.15,.15)),col=new THREE.Color(['#829172','#a7af8c','#9fa789','#748263','#b4b49b'][i%5]);let prev=root;
-  const N=ultra?1:far?2:coarse?5:8;for(let j=1;j<=N;j++){const t=j/N,v=root.clone().add(V(Math.cos(a)*bend*t*t,h*(t-.42*t*t*t),Math.sin(a)*bend*t*t));ribbon(prev,v,.037*(1-(j-1)/N*.88),.037*(1-t*.94),col);prev=v;}tuftLeaves++;
+ for(let i=0;i<(ultra?2:far?3:coarse?10:22);i++){const a=rg(0,TAU),h=rg(.58,1.35),bend=rg(.32,.86),root=V(rg(-.15,.15),0,rg(-.15,.15)),col=new THREE.Color(['#9ba96d','#b0b780','#a6ae76','#899963','#c2c394'][i%5]);let prev=root;
+  const N=ultra?1:far?2:coarse?5:8,tipColor=new THREE.Color(['#c8c09a','#d0c59d','#b5b68a','#d2c7a7','#c4bc91'][i%5]);for(let j=1;j<=N;j++){const t=j/N,v=root.clone().add(V(Math.cos(a)*bend*t*t,h*(t-.42*t*t*t),Math.sin(a)*bend*t*t));ribbon(prev,v,.037*(1-(j-1)/N*.88),.037*(1-t*.94),col.clone().lerp(tipColor,Math.pow((j-1)/N,1.1)*.77),col.clone().lerp(tipColor,Math.pow(t,1.1)*.77));prev=v;}tuftLeaves++;
  }
- for(let i=0;i<(far?3:coarse?5:8);i++){const a=rg(0,TAU),h=rg(1.16,1.90),bend=rg(.14,.52),root=V(rg(-.20,.20),0,rg(-.20,.20)),col=new THREE.Color('#a6a38a');
-  const stem=t=>root.clone().add(V(Math.cos(a)*bend*t*t,h*t,Math.sin(a)*bend*t*t));const N=far?1:coarse?5:8;for(let j=0;j<N;j++)ribbon(stem(j/N),stem((j+1)/N),.010*(1-j/N*.27),.008,col);
+ for(let i=0;i<(far?3:coarse?5:8);i++){const a=rg(0,TAU),h=rg(1.16,1.90),bend=rg(.14,.52),root=V(rg(-.20,.20),0,rg(-.20,.20)),rootColor=new THREE.Color(['#a5ae78','#abb583','#b9bc8b','#94a36b'][i%4]),topColor=new THREE.Color(['#c8b98e','#d2c8a1','#c7bf94','#d1c5a4'][i%4]);
+  const stemColor=t=>rootColor.clone().lerp(topColor,.18+.82*Math.pow(t,.95));
+  const stem=t=>root.clone().add(V(Math.cos(a)*bend*t*t,h*t,Math.sin(a)*bend*t*t));const N=far?1:coarse?5:8;for(let j=0;j<N;j++)ribbon(stem(j/N),stem((j+1)/N),.010*(1-j/N*.27),.008,stemColor(j/N),stemColor((j+1)/N));
   const base=stem(.82),L=rg(.54,.79),lean=rg(.23,.46),headColor=new THREE.Color(['#fffefa','#f6f6f0','#efefe8','#fffdf5'][i%4]),spread=rg(.25,.35)*(far?1.40:1);
   const axis=t=>base.clone().add(V(Math.cos(a)*lean*t*t,L*(t-.18*t*t),Math.sin(a)*lean*t*t));
   // Multiple curved, intersecting surfaces make a volumetric conical
@@ -56,8 +57,8 @@ export function makeMiscanthus(coarse=false,far=false,ultra=false){
    }
   }
   // The rachis and a few thin three-dimensional branches are still real wood.
-  if(!far)for(let j=0;j<4;j++)ribbon(axis(j/4),axis((j+1)/4),.006,.003,col);
-  if(!far)for(let j=0;j<(coarse?4:7);j++){const t=.11+j*.105,phi=j*2.39996+rg(-.25,.25),p=axis(t),w=spread*.29*Math.sin(t*Math.PI);ribbon(p,p.clone().add(V(Math.cos(phi)*w,.05,Math.sin(phi)*w)),.003,.0017,col);}
+  if(!far)for(let j=0;j<4;j++)ribbon(axis(j/4),axis((j+1)/4),.006,.003,stemColor(.78+j*.055),topColor);
+  if(!far)for(let j=0;j<(coarse?4:7);j++){const t=.11+j*.105,phi=j*2.39996+rg(-.25,.25),p=axis(t),w=spread*.29*Math.sin(t*Math.PI);ribbon(p,p.clone().add(V(Math.cos(phi)*w,.05,Math.sin(phi)*w)),.003,.0017,stemColor(.86),topColor);}
   plumes++;
  }
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('color',new THREE.Float32BufferAttribute(C,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(UV,2));g.setAttribute('plume',new THREE.Float32BufferAttribute(spike,1));g.setIndex(I);g.computeVertexNormals();g.computeBoundingSphere();return {g,tuftLeaves,plumes};

@@ -10,7 +10,7 @@ import {makeRoofContact,makeRoofFascia} from './roof-join.js?v=9928';
 import {repairNpcMale} from './npc-arms.js?v=9953';
 import {CITY_GATE_S,CITY_GATE_NAME,watergateProfile,watergateCeiling,watergateLimit,watergateSafeOffset,makeWatergateWall,makeWatergateFacing} from './city-watergate.js?v=9959';
 import {makeCrenellatedParapet} from './rampart.js?v=9925';
-import {makeMiscanthus,makeMiscanthusAtlas,makeMarshGroundTexture} from './miscanthus.js?v=10005';
+import {makeMiscanthus,makeMiscanthusAtlas,makeMarshGroundTexture} from './miscanthus.js?v=10102';
 import {LOTUS_BRIDGE_ANGLE,lotusWingPlan,lotusBridgeDistance,LOTUS_PAGODA_ENTRY,pagodaEntryPlan} from './lotus-bridge-plan.js?v=9922';
 import {createButterflies} from './butterflies.js?v=9912';
 import {createDistantFlocks} from './distant-birds.js?v=995';
@@ -46,7 +46,7 @@ import {createRiverbed} from './riverbed.js?v=10004';
 import {masonryBuilder} from './masonry.js?v=23';
 import {makeWallPlants} from './wallplants.js?v=91';
 import {SECTOR,SECTORS,ROUTE_LENGTH,RADIUS,K,mod,nearPeriod,routeDelta,yawFor,center,half,ringPoint,logicalPoint,bendStatic,repeatSector,placeRingObject,ringWater,createWaterDrawWindow,shapeSectorClone,lotusBasinWidth,baseHalf,baseCenter,straightReachShift} from './route.js?v=10005';
-import {createMorning} from './morning.js?v=10009';
+import {createMorning} from './morning.js?v=10102';
 import {createFloating,riverSurfaceHeight} from './floating.js?v=10004';
 import {createLotus} from './lotus.js?v=10004';
 import {RiverFluid} from './fluid.js?v=10004';
@@ -87,14 +87,16 @@ const highAirClarity={value:0};
 function clearHighAirAt(at){return smoothStepJS(190,238,at)*(1-smoothStepJS(1900,1980,at));}
 // Height at the *rendered* vertex comes from view-space position; this
 // respects deformation, instancing, skin animation and mirror cameras.
-THREE.ShaderChunk.fog_pars_vertex=THREE.ShaderChunk.fog_pars_vertex.replace('varying float vFogDepth;','varying float vFogDepth; varying float vInkHighClearance;');
-THREE.ShaderChunk.fog_pars_fragment=THREE.ShaderChunk.fog_pars_fragment.replace('varying float vFogDepth;','varying float vFogDepth; varying float vInkHighClearance;');
+THREE.ShaderChunk.fog_pars_vertex=THREE.ShaderChunk.fog_pars_vertex.replace('varying float vFogDepth;','varying float vFogDepth; varying float vInkHighClearance; varying float vInkMapleLowRelief;');
+THREE.ShaderChunk.fog_pars_fragment=THREE.ShaderChunk.fog_pars_fragment.replace('varying float vFogDepth;','varying float vFogDepth; varying float vInkHighClearance; varying float vInkMapleLowRelief;');
 THREE.ShaderChunk.fog_vertex=THREE.ShaderChunk.fog_vertex.replace('vFogDepth = - mvPosition.z;',`vFogDepth = - mvPosition.z;
  float inkWorldY=cameraPosition.y+dot(viewMatrix[1].xyz,mvPosition.xyz);
  float inkRoute=mod(atan(-cameraPosition.z,cameraPosition.x+318.3098861838)*318.3098861838,2000.);
  float inkOutside=smoothstep(182.,230.,inkRoute)*(1.-smoothstep(1900.,1980.,inkRoute));
- vInkHighClearance=inkOutside*smoothstep(2.8,7.5,inkWorldY);`);
-THREE.ShaderChunk.fog_fragment=THREE.ShaderChunk.fog_fragment.replace('gl_FragColor.rgb = mix','fogFactor *= (1.0 - .52 * clamp(vInkHighClearance,0.,1.));\n gl_FragColor.rgb = mix');
+ vInkHighClearance=inkOutside*smoothstep(2.8,7.5,inkWorldY);
+ float mapleZone=smoothstep(1102.,1132.,inkRoute)*(1.-smoothstep(1298.,1312.,inkRoute));
+ vInkMapleLowRelief=mapleZone*(1.-smoothstep(2.7,5.8,inkWorldY))*smoothstep(.12,.42,inkWorldY);`);
+THREE.ShaderChunk.fog_fragment=THREE.ShaderChunk.fog_fragment.replace('gl_FragColor.rgb = mix','fogFactor *= (1.0 - .52 * clamp(vInkHighClearance,0.,1.))*(1.0 - .15*clamp(vInkMapleLowRelief,0.,1.)*smoothstep(12.,28.,vFogDepth));\n gl_FragColor.rgb = mix');
 
 let renderer;try{renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});}catch(e){document.getElementById('load').innerHTML='<div class="error">無法啟動 3D 畫面<small>此瀏覽器尚未提供 WebGL 2。請在支援硬體加速的 Chrome、Safari 或 Edge 開啟。</small></div>';throw e}
 renderer.setPixelRatio(Math.min(devicePixelRatio,graphics.profile.pixel));renderer.setSize(innerWidth,innerHeight);
@@ -2538,10 +2540,11 @@ function updateCarriages(t,viewer){
 
 // Miscanthus: arching grass blades and dense, fine branched silver panicles,
 // built as small true 3D tufts rather than white billboards.
-const reeds=makeMiscanthus(),reedAtlas=makeMiscanthusAtlas(),reedMat=new THREE.MeshStandardMaterial({vertexColors:true,map:reedAtlas,alphaTest:.14,alphaToCoverage:false,side:THREE.DoubleSide,roughness:.97,emissive:'#000000',emissiveIntensity:0});
-const reedDepth=new THREE.MeshDepthMaterial({map:reedAtlas,alphaTest:.14,depthPacking:THREE.RGBADepthPacking,side:THREE.DoubleSide});
+const reedWeather={value:0};
+const reeds=makeMiscanthus(),reedAtlas=makeMiscanthusAtlas(),reedMat=new THREE.MeshStandardMaterial({vertexColors:true,map:reedAtlas,alphaTest:.19,alphaToCoverage:false,side:THREE.DoubleSide,roughness:.97,emissive:'#000000',emissiveIntensity:0});
+const reedDepth=new THREE.MeshDepthMaterial({map:reedAtlas,alphaTest:.19,depthPacking:THREE.RGBADepthPacking,side:THREE.DoubleSide});
 function reedWindShader(sh,depth=false){
- sh.uniforms.reedTime=windClock;sh.uniforms.reedGust=windGust;if(!depth)sh.uniforms.reedSun={value:SUN_DIR};
+ sh.uniforms.reedTime=windClock;sh.uniforms.reedGust=windGust;if(!depth){sh.uniforms.reedSun={value:SUN_DIR};sh.uniforms.reedWeather=reedWeather;}
  sh.vertexShader='uniform float reedTime,reedGust; attribute float plume;'+(depth?'':'uniform vec3 reedSun; varying float reedSilk; varying float reedLight; varying float reedBacklight;')+'\n'+sh.vertexShader;
  sh.vertexShader=sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
  vec3 p=instanceMatrix[3].xyz;
@@ -2556,11 +2559,11 @@ function reedWindShader(sh,depth=false){
  transformed.y-=h*.055*abs(bend);
  ${depth?'':'reedSilk=plume;reedLight=.5+.5*sin(reedTime*1.8+p.x*.31+p.z*.17+position.y*1.65);reedBacklight=pow(max(0.,dot(normalize(cameraPosition-p),-reedSun)),.65);'}
  `);
- if(!depth){sh.fragmentShader='varying float reedSilk; varying float reedLight; varying float reedBacklight;\n'+sh.fragmentShader;sh.fragmentShader=sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n float silkFringe=reedSilk*(1.-smoothstep(.18,.76,diffuseColor.a));diffuseColor.rgb*=mix(.90,1.,reedSilk);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.96,.96,.92),silkFringe*.14);');sh.fragmentShader=sh.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n totalEmissiveRadiance*=0.;');}
+ if(!depth){sh.fragmentShader='uniform float reedWeather; varying float reedSilk; varying float reedLight; varying float reedBacklight;\n'+sh.fragmentShader;sh.fragmentShader=sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n float silkCoverage=smoothstep(.18,.76,diffuseColor.a);diffuseColor.rgb*=mix(.90,.78+.22*silkCoverage,reedSilk);');sh.fragmentShader=sh.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n totalEmissiveRadiance*=0.;');}
 }
-reedMat.onBeforeCompile=sh=>{reedWindShader(sh,false);sh.fragmentShader=sh.fragmentShader.replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n reflectedLight.directSpecular*=.10;reflectedLight.indirectSpecular*=.24;reflectedLight.directDiffuse*=mix(.78,.65,reedSilk);reflectedLight.indirectDiffuse*=mix(.90,1.05,reedSilk);');sh.fragmentShader=sh.fragmentShader.replace('#include <opaque_fragment>','/* Silk is a strongly scattering dielectric: neutral broad skylight fills the fine fibres from both sides. No emissive or bloom pass. */ float silkSky=.63+.16*reedBacklight+.04*reedLight;vec3 silkDiffuse=diffuseColor.rgb*silkSky;outgoingLight=mix(outgoingLight,max(outgoingLight,silkDiffuse),reedSilk);float reedPeak=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b)); outgoingLight*=min(1.,mix(.78,.91,reedSilk)/max(.001,reedPeak)); diffuseColor.a=1.;\n#include <opaque_fragment>');};reedMat.customProgramCacheKey=()=> 'miscanthus-silk10005';
-reedDepth.onBeforeCompile=sh=>reedWindShader(sh,true);reedDepth.customProgramCacheKey=()=> 'miscanthus-silk-depth10005';
-const farReedMat=reedMat.clone(),baseReedCompile=reedMat.onBeforeCompile;farReedMat.onBeforeCompile=sh=>{baseReedCompile.call(farReedMat,sh);sh.fragmentShader=sh.fragmentShader.replace('float silkSky=.63+.16*reedBacklight+.04*reedLight','float silkSky=.70+.10*reedBacklight+.035*reedLight');};farReedMat.customProgramCacheKey=()=> 'silvery-far-meadow10005';
+reedMat.onBeforeCompile=sh=>{reedWindShader(sh,false);sh.fragmentShader=sh.fragmentShader.replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n reflectedLight.directSpecular*=.10;reflectedLight.indirectSpecular*=.24;reflectedLight.directDiffuse*=mix(.78,.65,reedSilk);reflectedLight.indirectDiffuse*=mix(.90,1.05,reedSilk);');sh.fragmentShader=sh.fragmentShader.replace('#include <opaque_fragment>','/* Silk is a strongly scattering dielectric: neutral broad skylight fills the fine fibres from both sides. No emissive or bloom pass. */ float silkSky=mix(.50+.13*reedBacklight+.075*reedLight,.22+.06*reedBacklight+.045*reedLight,reedWeather);vec3 silkDiffuse=diffuseColor.rgb*silkSky;outgoingLight=mix(outgoingLight,max(outgoingLight,silkDiffuse),reedSilk);float reedPeak=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b)); outgoingLight*=min(1.,mix(.78,mix(.76,.44,reedWeather),reedSilk)/max(.001,reedPeak)); diffuseColor.a=1.;\n#include <opaque_fragment>');};reedMat.customProgramCacheKey=()=> 'miscanthus-silk10102';
+reedDepth.onBeforeCompile=sh=>reedWindShader(sh,true);reedDepth.customProgramCacheKey=()=> 'miscanthus-silk-depth10102';
+const farReedMat=reedMat.clone(),baseReedCompile=reedMat.onBeforeCompile;farReedMat.onBeforeCompile=sh=>{baseReedCompile.call(farReedMat,sh);sh.fragmentShader=sh.fragmentShader.replace('float silkSky=mix(.50+.13*reedBacklight+.075*reedLight,.22+.06*reedBacklight+.045*reedLight,reedWeather)','float silkSky=mix(.51+.08*reedBacklight+.065*reedLight,.20+.04*reedBacklight+.04*reedLight,reedWeather)');};farReedMat.customProgramCacheKey=()=> 'silvery-far-meadow10102';
 const reedSources=[];
 const reedFields=[];let reedCount=0;
 for(let start=1560;start<1963;start+=28){const end=Math.min(1963,start+28),items=[];for(const side of [-1,1])for(let i=0;i<152;i++){const ss=start+(end-start)*rr(0,1);if(docks.some(d=>d.side===side&&Math.abs(d.s-ss)<4.8)||bridgeSites.some(b=>Math.abs(b-ss)<5.0))continue;const off=rr(.35,ss>1880?10.5:9.2),clustering=.5+.5*Math.sin(ss*.29+side+off*.63),fade=1-smoothStepJS(1954,1963,ss);if(rnd()>(.51+.44*clustering)*fade)continue;items.push({ss,side,off});}const m0=new THREE.InstancedMesh(reeds.g,reedMat,items.length),o=new THREE.Object3D();items.forEach((q,i)=>{o.position.copy(ringPoint(loc(q.ss,q.side*(half(q.ss)+q.off),naturalBankY(q.ss,q.side,q.off))));o.rotation.y=rr(0,TAU);const patch=.75+.55*(.5+.5*Math.sin(q.ss*.23+q.off*.43+q.side));o.scale.set(rr(.81,1.40),rr(.67,1.15)*patch,rr(.79,1.32));o.updateMatrix();m0.setMatrixAt(i,o.matrix);if(i%5===0)reedSources.push({s:q.ss,point:o.position.clone().add(v3(0,1.66*o.scale.y,0))});});m0.customDepthMaterial=reedDepth;m0.instanceMatrix.needsUpdate=true;m0.computeBoundingSphere();m0.castShadow=true;m0.receiveShadow=true;scene.add(m0);reedFields.push({o:m0,s:(start+end)*.5});reedCount+=items.length;}
@@ -3283,6 +3286,13 @@ const water=new Reflector(ringWater(),{
    *(.34*pow(nh,5.)+.56*pow(nh,15.))*(.68+.32*pow(1.-nv,.4));
  sunFlash+=vec3(1.,.85,.59)*lakeLobe;
  glint+=lakeLobe;
+ // Open reed marsh receives a restrained, directional ribbon of light,
+ // rather than the strongest broad white GGX patch of the ginkgo reach.
+ // Use the detailed surface normal/real crest and sun shadow; keep all
+ // other sections' approved ginkgo-water response unmodified.
+ float marshRibbon=(.21*pow(oldNh,8.)+(.22+.42*crest)*pow(oldNh,31.)+.35*pow(oldNh,72.))*sunVisible*distantSlope*(1.-.38*shoreFade);
+ sunFlash=mix(sunFlash,vec3(.96,.86,.63)*marshRibbon,marsh);
+ glint=mix(glint,marshRibbon,marsh);
 
  // Ink-green shaded water is a pigment/absorption change, not a
  // dark screen overlay. Apply it to the river body before adding the
@@ -3313,6 +3323,7 @@ const water=new Reflector(ringWater(),{
  float facetPatch=noise(p*vec2(1.3,2.15)+vec2(time*.095,-time*.15));
  float facetEnvelope=smoothstep(.72,.94,facetPatch);
  float starCore=(1.85*pow(nh,85.)*sunPath+.46*pow(lightSlope,5.0)*crest)*facetEnvelope*area*(1.-smoothstep(25.,65.,dist));
+ starCore*=1.-.78*marsh;
  result+=vec3(1.,.78,.36)*starCore;
  float foam=smoothstep(.13,.67,surf.w)*(.38+.62*noise(p*23.0+vec2(time*.28,-time*.16)));
  float bank=exp(-edge*4.2)*(.35+.65*noise(p*vec2(2.,7.)+vec2(time*.16,-time*.38)));
@@ -3388,6 +3399,7 @@ function updateMorning(s,t){
  const reach=dawnReach(s),rain=drizzleAt(s);sun.intensity=2.85*(1+.07*reach)*(1-.12*rain);
  const wetland=shallowReach(s);airProfile=atmosphereAt(s,atmosphereMode);
  const at=mod(s,ROUTE_LENGTH),townLight=1-smoothStepJS(180,235,at);oldTownDiffuse.value=townLight*.32;highAirClarity.value=clearHighAirAt(at);
+ reedWeather.value=Math.max(rain,.82*smoothStepJS(1515,1533,at)*(1-smoothStepJS(1555,1604,at)));
  const fade=airProfile.blend,safe=fade;
  scene.fog.density=.0118-.0064*wetland-.0025*willowReach(s)+.011*fade+.0011*rain;
  // One stable composite throughout the route. The explicit diagnostic
@@ -3402,6 +3414,9 @@ function updateMorning(s,t){
  morning.composite.uniforms.marshClarity.value=wetland;
  if(morning.composite.uniforms.postStrength)morning.composite.uniforms.postStrength.value=airProfile.postStrength;
  if(morning.composite.uniforms.highAirClarity)morning.composite.uniforms.highAirClarity.value=highAirClarity.value;
+ if(morning.composite.uniforms.lotusHorizonMist)morning.composite.uniforms.lotusHorizonMist.value=smoothStepJS(780,835,at)*(1-smoothStepJS(1090,1140,at));
+ if(morning.composite.uniforms.mapleLowClarity)morning.composite.uniforms.mapleLowClarity.value=smoothStepJS(1110,1140,at)*(1-smoothStepJS(1306,1320,at));
+ if(morning.composite.uniforms.marshHorizonMist)morning.composite.uniforms.marshHorizonMist.value=.65*smoothStepJS(1525,1552,at)*(1-smoothStepJS(1610,1660,at));
  if(Math.abs(s-lastShadowS)>graphics.profile.shadowDistance||t-lastShadowT>graphics.profile.shadowInterval){
   lastShadowS=s;lastShadowT=t;sun.target.position.copy(stableShadowTarget(s));sun.position.copy(sun.target.position).addScaledVector(SUN_DIR,80);sun.target.updateMatrixWorld();
   for(const q of staticChunks)shadowGroup(q.group,Math.abs(routeDelta(q.at,s))<125);
