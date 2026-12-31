@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {windFieldGLSL} from './wind-field.js?v=10103';
 import {sunVisibilityGLSL,riverMaskGLSL,dawnZoneGLSL} from './sun-visibility.js?v=9943';
 // Depth-aware single-scattering approximation. The lit air is integrated along the actual
 // camera ray up to the first opaque surface; no textured "light cones" or floating shadow cards.
@@ -117,6 +118,7 @@ ${riverMaskGLSL}
   uniforms:{mistSamples:{value:12},aoSamples:{value:8},sceneTex:{value:target.texture},depthTex:{value:target.depthTexture},invProj:{value:invProj},cameraWorld:{value:cameraWorld},clock:{value:0},riverWind:{value:0},mistCenter:{value:Array.from({length:3},()=>new THREE.Vector3())},mistRadius:{value:Array.from({length:3},()=>new THREE.Vector3(4,1.5,6))},mistActive:{value:new Float32Array(3)},lightTex:{value:scatter.texture},bloomTex:{value:bloomA.texture},glintTex:{value:brightSeed.texture},lightPixel:{value:new THREE.Vector2(1,1)},scenePixel:{value:new THREE.Vector2(1,1)},hdr:{value:hdr?1:0},marshClarity:{value:0},highAirClarity:{value:0},lotusHorizonMist:{value:0},mapleLowClarity:{value:0},marshHorizonMist:{value:0},postStrength:{value:1}},
   vertexShader:quadVS,
   fragmentShader:`
+  ${windFieldGLSL}
   varying vec2 vUv;uniform sampler2D sceneTex,lightTex,bloomTex,depthTex,glintTex;uniform mat4 invProj,cameraWorld;uniform float clock,riverWind,marshClarity,highAirClarity,lotusHorizonMist,mapleLowClarity,marshHorizonMist;uniform float mistActive[3];uniform vec3 mistCenter[3],mistRadius[3];uniform vec2 lightPixel,scenePixel;uniform float hdr,postStrength;uniform int mistSamples,aoSamples;
   vec3 viewAt(vec2 uv){float d=texture2D(depthTex,clamp(uv,vec2(.001),vec2(.999))).r;vec4 p=invProj*vec4(uv*2.-1.,d*2.-1.,1.);return p.xyz/p.w;}
   // Subtle depth-based contact occlusion at actual junctions (shoes/deck,
@@ -178,7 +180,15 @@ ${riverMaskGLSL}
    // Broad irregular banks drift lengthwise and across the water. A soft
    // second frequency breaks them up without turning them into dots.
    float waves=.48+.29*sin(v*.39+u*.72+.65*sin(u*.51))+ .18*sin(v*.83-u*.38)+.08*sin(v*1.47+u*.91);
+   float gust=inkLocalGust(vec2(rx,-rs),clock);
    float wisps=smoothstep(.27,.77,waves);
+   // Move a veil of elongated vapour into the wind direction, leaving
+   // translucent gaps behind the advancing front. Existing depth samples.
+   if(gust>.00001){
+    float drift=rx*.36-rs*.66-clock*1.95;
+    float ribbons=smoothstep(.15,.83,.5+.29*sin(drift+.8*sin(rs*.16+clock*.21))+.16*sin(drift*2.2+rx*.17));
+    wisps=mix(wisps,ribbons*.88,gust*.78);
+   }
    float height=exp(-max(0.,p.y)*1.55)*(1.-smoothstep(.72,1.65,p.y));
    return canal*wisps*height;
   }

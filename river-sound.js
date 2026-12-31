@@ -82,11 +82,11 @@ export function createRiverSound(source,musicButton,fxButton){
  function leaf(petal,pan=0){if(!canFX())return;const now=ctx.currentTime;if(now-lastLeaf<.20)return;lastLeaf=now;plop(petal?.012:.023,330+Math.random()*90,pan,.09);noise(.075,.019,1800,pan,350);}
  function dock(board){if(!canFX())return;noise(.19,.055,650,0,90);plop(.025,board?133:104,0,.18);}
  function bump(){if(!canFX())return;noise(.27,.13,440,0,50);plop(.045,88,0,.18);}
- function update(speed=0,offset=0,halfwidth=5.4,rain=0){if(!canFX())return;
+ function update(speed=0,offset=0,halfwidth=5.4,rain=0,wind=0){if(!canFX())return;
   const v=Math.min(1.65,Math.abs(speed)),now=ctx.currentTime;rainLevel=Math.max(0,Math.min(1,rain));if(rainGain)rainGain.gain.setTargetAtTime(.29*rainLevel,now,.85);
   if(fieldLoops.has('hull-loop'))fieldLoops.get('hull-loop').gain.setTargetAtTime(.15+.26*v,now,.28);
   if(fieldLoops.has('wake-loop'))fieldLoops.get('wake-loop').gain.setTargetAtTime(.035+.21*v,now,.35);
-  if(ambGain)ambGain.gain.setTargetAtTime(fieldLoops.size?.010:.027+Math.min(.07,v*.019),now,.33);
+  if(ambGain)ambGain.gain.setTargetAtTime((fieldLoops.size?.010:.027+Math.min(.07,v*.019))+.095*Math.max(0,Math.min(1,wind)),now,.33);
   if(now>lastFrog){lastFrog=now+7+Math.random()*14;const side=Math.random()<.5?-1:1,distance=Math.max(.4,halfwidth-side*offset),gain=.13+.29*(1-Math.min(1,distance/7));real('frog-'+Math.floor(Math.random()*5),gain,side*.82,.94+Math.random()*.10);}
   if(now>lastPond){lastPond=now+24+Math.random()*31;real('hangzhou-pond',.18,Math.random()<.5?-.6:.6,1,rrLength(),Math.random()*3);}
   function rrLength(){return 9+Math.random()*5;}

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {windWaveHeight} from './wind-field.js?v=10103';
 import {SECTOR,mod,nearPeriod,ringPoint,yawFor} from './route.js?v=65';
 // Floating vegetation uses the same base wave components and local boat pressure field
 // as the water shader, so the leaves are not painted on the surface.
@@ -9,7 +10,7 @@ export function riverSurfaceHeight(x,z,t,fluid){
  let h=0;for(const [kx,kz,a,w,p] of terms)h+=1.32*a*Math.sin(x*kx+z*kz-w*t+p);
  const u=Math.floor((x-fluid.origin.x)/fluid.dx),v=Math.floor((z-fluid.origin.y)/fluid.dx);
  if(u>=0&&u<fluid.w&&v>=0&&v<fluid.h)h+=fluid.H[v*fluid.w+u];
- return .83*h;
+ return .83*(h+windWaveHeight(x,z,t));
 }
 export function createFloating(scene,center,half,fluid){
  let seed=736191;const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296},rr=(a,b)=>a+(b-a)*rnd();
