@@ -1,5 +1,6 @@
-import {makeAvianFoot,poseAvianFoot} from './avian-foot.js?v=9931';
+import {makeAvianFoot,poseAvianFoot} from './avian-foot.js?v=10107';
 import * as THREE from 'three';
+import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 const V=(x,y,z)=>new THREE.Vector3(x,y,z),TAU=Math.PI*2,clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),smooth=(a,b,x)=>{let u=clamp((x-a)/(b-a));return u*u*(3-2*u)},lerp=(a,b,t)=>a+(b-a)*t;
 const white=new THREE.MeshStandardMaterial({color:'#f6f4ec',roughness:.83}),soft=new THREE.MeshStandardMaterial({color:'#f2efe4',roughness:.9,side:THREE.DoubleSide}),featherWhite=new THREE.MeshStandardMaterial({color:'#fcfaf2',roughness:.82,side:THREE.DoubleSide}),black=new THREE.MeshStandardMaterial({color:'#272b2b',roughness:.80}),redLeg=new THREE.MeshStandardMaterial({color:'#a36a55',roughness:.78}),faceRed=new THREE.MeshStandardMaterial({color:'#9c3b37',roughness:.8}),billRed=new THREE.MeshStandardMaterial({color:'#a76b51',roughness:.72}),iris=new THREE.MeshStandardMaterial({color:'#b9ad76',roughness:.48}),pupil=new THREE.MeshStandardMaterial({color:'#172022',roughness:.36});
 const cranePlumage=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.81,side:THREE.DoubleSide});
@@ -19,6 +20,17 @@ function feather(g,a,b,width,camber=0,mt=featherWhite){
  for(let i=0;i<=n;i++){const t=i/n,c=a.clone().lerp(b,t),w=width*Math.pow(Math.sin(Math.PI*t),.63);c.y+=camber*Math.sin(Math.PI*t);for(let j=0;j<3;j++){const f=j-1,q=c.clone().addScaledVector(side,w*f);q.y-=.010*f*f*Math.sin(Math.PI*t);P.push(...q.toArray());UV.push(j/2,t);}if(i<n){let k=i*3;I.push(k,k+3,k+1,k+1,k+3,k+4,k+1,k+4,k+2,k+2,k+4,k+5);}}
  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(P,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(UV,2));geo.setIndex(I);geo.computeVertexNormals();g.add(new THREE.Mesh(geo,mt));
 }
+function combineFeathers(group){
+ const buckets=new Map();
+ for(const o of [...group.children]){if(!o.isMesh||o.geometry===sphere||o.geometry===cylinder||o.geometry===cone)continue;
+  const list=buckets.get(o.material)||[];list.push(o);buckets.set(o.material,list);
+ }
+ for(const [mat,list] of buckets){if(list.length<2)continue;
+  const merged=mergeGeometries(list.map(o=>o.geometry),false);if(!merged)continue;
+  const o=new THREE.Mesh(merged,mat);group.add(o);
+  for(const q of list){group.remove(q);q.geometry.dispose();}
+ }
+}
 // Continuous tail, breast, S-neck and head surface. Each ring follows
 // the centerline tangent, with smooth radii and one continuous UV layout.
 function continuousCrane(p){
@@ -27,12 +39,17 @@ function continuousCrane(p){
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(P,3).setUsage(THREE.DynamicDrawUsage));g.setAttribute('color',new THREE.BufferAttribute(C,3).setUsage(THREE.DynamicDrawUsage));g.setAttribute('uv',new THREE.Float32BufferAttribute(UV,2));g.setIndex(I);
  const mesh=new THREE.Mesh(g,cranePlumage);mesh.frustumCulled=false;p.add(mesh);return {g,segments,N};
 }
-function shapeCrane(neck,points,head){
+function shapeCrane(neck,points,head,air=0){
  const q=head.quaternion,forward=V(0,0,1).applyQuaternion(q),up=V(0,1,0).applyQuaternion(q),last=points.at(-1);
  // Breast rests directly against the flexible neck root. The head
  // emergence and beak base are part of the same swept mesh.
  const controls=[V(0,.345,-.247),V(0,.344,-.188),V(0,.352,-.103),V(0,.365,-.012),V(0,.375,.071),points[0],points[1],points[2],points[3],last.clone().addScaledVector(forward,-.028).addScaledVector(up,-.019),last,last.clone().addScaledVector(forward,.032),last.clone().addScaledVector(forward,.061)];
  const radii=[[.001,.001],[.068,.062],[.105,.092],[.115,.104],[.100,.092],[.069,.074],[.049,.048],[.034,.035],[.027,.029],[.026,.029],[.038,.044],[.033,.035],[.004,.006]];
+ // The airborne breast tapers into a swept tail; use the same continuous
+ // mesh, gently slim its belly and shoulder during flight, not on land.
+ const stream=[.74,.79,.82,.83,.86,.90,.90,.90,.93,.92,.93,.94,1.];
+ for(let i=0;i<radii.length;i++){radii[i][0]*=lerp(1,stream[i],air);radii[i][1]*=lerp(1,stream[i]*.96,air);}
+ controls[0].z-=.052*air;controls[1].z-=.034*air;controls[2].z-=.014*air;
  const l=controls.length-1,curve=new THREE.CatmullRomCurve3(controls,false,'centripetal'),{g,segments,N}=neck,a=g.attributes.position,col=g.attributes.color,cream=new THREE.Color('#faf7ed'),red=new THREE.Color('#a7473d');
  // Interpolating radii with a smooth Catmull-Rom curve avoids flat joints.
  function radius(k,u,axis){const p0=radii[Math.max(0,k-1)][axis],p1=radii[k][axis],p2=radii[Math.min(l,k+1)][axis],p3=radii[Math.min(l,k+2)][axis];return Math.max(.001,.5*((2*p1)+(-p0+p2)*u+(2*p0-5*p1+4*p2-p3)*u*u+(-p0+3*p1-3*p2+p3)*u*u*u));}
@@ -62,7 +79,17 @@ export function createCrane(){
   ell(shoulder,soft,side*.135,.017,.002,.175,.037,.085);
   for(let j=0;j<10;j++){const u=j/9,x=.014+.272*u;feather(shoulder,V(side*x,.010,.055-.036*u),V(side*(x+.038),-.007,-.215+.038*u),.033-.005*u,.021,featherWhite)}
   ell(wrist,soft,side*.081,.004,.000,.126,.025,.064);
-  for(let j=0;j<10;j++){const u=j/9,root=V(side*(.004+.126*u),0,.042-.079*u),tip=V(side*(.15+.179*Math.sin(u*Math.PI*.61)), -.011-.008*u,-.230+.205*u);feather(wrist,root,tip,.029-.006*u,.016,black)}
+  for(let j=0;j<10;j++){
+   const u=j/9,root=V(side*(.004+.126*u),0,-.039+.082*u);
+   // Gradually lengthened and splayed primary tips: the black fan is
+   // visible as individual, separated fingers at the outer edge.
+   const tip=V(side*(.17+.202*Math.sin(u*Math.PI*.59)),.006+.035*u,-.246+.309*u);
+   feather(wrist,root,tip,.027-.007*u,.019,black);
+  }
+  // Overlapping soft white coverts partly cover the roots of the black
+  // primaries, with the distal fan still visible (reference white crane).
+  for(let j=0;j<7;j++){const u=j/6,root=V(side*(.008+.105*u),.022,-.035+.068*u),tip=V(side*(.087+.121*u),.014,-.125+.152*u);feather(wrist,root,tip,.023,.010,featherWhite);}
+  combineFeathers(folded);combineFeathers(shoulder);combineFeathers(wrist);
   wings.push({side,folded,shoulder,wrist});
   const upper=bone(body,redLeg),lower=bone(body,redLeg),ankle=bone(body,redLeg),foot=makeAvianFoot(body,redLeg,'crane');legs.push({side,upper,lower,ankle,foot});
  }
@@ -73,20 +100,20 @@ export function poseCrane(r,t,phase,progress=0,wingRate=1.54,glideRate=.54){
  // neck, legs and wings continuously. The gliding envelope is gradual.
  const flying=progress>0&&progress<1,air=flying?smooth(0,.095,progress)*(1-smooth(.87,1,progress)):0,open=flying?smooth(0,.042,progress)*(1-smooth(.95,1,progress)):0;
  const look=(1-air)*(.50+.50*Math.sin(t*.58+phase)),forage=(1-air)*Math.pow(Math.max(0,Math.sin(t*.31+phase)),3);
- const upright=[V(0,.382,.106),V(0,.475,.173),V(0,.593,.127),V(0,.715,.155),V(0,.817,.198)],flight=[V(0,.382,.106),V(0,.412,.231),V(0,.423,.365),V(0,.427,.489),V(0,.439,.596)];
+ const upright=[V(0,.382,.106),V(0,.475,.173),V(0,.593,.127),V(0,.715,.155),V(0,.817,.198)],flight=[V(0,.382,.106),V(0,.391,.245),V(0,.394,.392),V(0,.393,.535),V(0,.395,.665)];
  const points=upright.map((q,j)=>q.clone().lerp(flight[j],air).add(V((j/4)**2*.018*Math.sin(t*.42+phase)*(1-air),-forage*.12*(j/4)**1.8,forage*.068*(j/4)**2)));
- r.head.position.copy(points.at(-1));r.head.rotation.set(.09+forage*.36,look*.19-.095,0);shapeCrane(r.neck,points,r.head);
+ r.head.position.copy(points.at(-1));r.head.rotation.set(lerp(.09,.018,air)+forage*.36,(look*.19-.095)*(1-air),0);shapeCrane(r.neck,points,r.head,air);
  const gliding=flying?smooth(.10,.20,progress)*(1-smooth(.78,.92,progress))*smooth(.18,.65,.5+.5*Math.sin(t*glideRate+phase)):0,stroke=t*TAU*wingRate+phase+.14*Math.sin(t*.77+phase),beat=Math.sin(stroke)+.10*Math.sin(stroke*2-.60),amp=(1-gliding)*.69;
- r.body.rotation.x=air*(.035+.035*Math.sin(stroke))+(1-air)*forage*.05;
- r.body.rotation.z=air*.10*Math.sin(progress*TAU);
+ r.body.rotation.x=air*(.018+.021*Math.sin(stroke))+(1-air)*forage*.05;
+ r.body.rotation.z=air*.055*Math.sin(progress*TAU);
  for(const w of r.wings){const side=w.side;w.folded.visible=open<.12;w.shoulder.visible=open>=.12;
   w.shoulder.rotation.z=side*lerp(-1.28,.12+amp*beat,open);
-  w.shoulder.rotation.y=side*lerp(.92,.11-.12*(1-gliding)*Math.sin(stroke-.48),open);
+  w.shoulder.rotation.y=side*lerp(.92,.17-.10*(1-gliding)*Math.sin(stroke-.48),open);
   w.shoulder.rotation.x=lerp(0,.065*(1-gliding)*Math.cos(stroke),open);
   w.wrist.rotation.z=side*lerp(-.60,.10+.40*(1-gliding)*Math.sin(stroke-.83),open);
-  w.wrist.rotation.y=side*lerp(.95,.19+.20*(1-gliding)*Math.sin(stroke-.70),open);
+  w.wrist.rotation.y=side*lerp(.95,.23+.15*(1-gliding)*Math.sin(stroke-.70),open);
  }
- for(const l of r.legs){const x=l.side*.039,A=V(x,.324,-.020),K=V(x,.182,-.052).lerp(V(x,.321,-.222),air),F=V(x,.036,.021).lerp(V(x,.294,-.475),air),T=F.clone().add(V(0,-.003,.014*(1-air)-.022*air));segment(l.upper,A,K,.008);segment(l.lower,K,F,.0058);segment(l.ankle,F,T,.006);
+ for(const l of r.legs){const x=l.side*.039,slim=x*(1-.42*air),A=V(x,.324,-.020),K=V(x,.182,-.052).lerp(V(slim,.326,-.250),air),F=V(x,.036,.021).lerp(V(slim,.309,-.542),air),T=F.clone().add(V(0,-.003,.014*(1-air)-.022*air));segment(l.upper,A,K,.008);segment(l.lower,K,F,.0058);segment(l.ankle,F,T,.006);
   poseAvianFoot(l.foot,T,air,l.side);
  }
 }

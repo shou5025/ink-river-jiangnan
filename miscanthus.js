@@ -5,8 +5,8 @@ const makeRng=seed=>()=>{seed=(seed*1664525+1013904223)>>>0;return seed/42949672
 // Atlas left strip is for solid grass blades (with longitudinal veins).
 export function makeMiscanthusAtlas(){
  const cv=document.createElement('canvas');cv.width=cv.height=1024;const c=cv.getContext('2d'),r=makeRng(49109),fuzz=makeRng(76403);c.scale(2,2);
- c.fillStyle='#f7f9ee';c.fillRect(12,0,100,512);
- for(let k=0;k<42;k++){c.strokeStyle=k%3?'rgba(112,132,101,.13)':'rgba(255,255,255,.54)';c.lineWidth=.6+r()*1.9;const x=17+r()*90;c.beginPath();c.moveTo(x,0);c.lineTo(x+3*(r()-.5),512);c.stroke();}
+ c.fillStyle='#f9faef';c.fillRect(12,0,100,512);
+ for(let k=0;k<42;k++){c.strokeStyle=k%3?'rgba(137,151,114,.09)':'rgba(255,255,255,.54)';c.lineWidth=.6+r()*1.9;const x=17+r()*90;c.beginPath();c.moveTo(x,0);c.lineTo(x+3*(r()-.5),512);c.stroke();}
  // White, densely overlapping silk on a long tapering rachis. Paint the
  // optical coverage independently of colour: transparent texels must also
  // carry pale RGB, so texture filtering never turns the fine fibres black.
@@ -39,10 +39,10 @@ export function makeMiscanthus(coarse=false,far=false,ultra=false){
  function ribbon(a,b,widthA,widthB,col,colB=col){const axis=b.clone().sub(a),ort=V(-axis.z,0,axis.x).normalize();if(ort.lengthSq()<.000001)ort.set(1,0,0);const n=P.length/3;
   for(const [pt,w,v] of [[a,widthA,0],[b,widthB,1]])for(const sign of [-1,1])vertex(pt.clone().addScaledVector(ort,sign*w*.5),v===0?col:colB,sign<0?.05:.20,v);I.push(n,n+2,n+1,n+1,n+2,n+3);}
  let tuftLeaves=0,plumes=0;
- for(let i=0;i<(ultra?2:far?3:coarse?10:22);i++){const a=rg(0,TAU),h=rg(.58,1.35),bend=rg(.32,.86),root=V(rg(-.15,.15),0,rg(-.15,.15)),col=new THREE.Color(['#9ba96d','#b0b780','#a6ae76','#899963','#c2c394'][i%5]);let prev=root;
-  const N=ultra?1:far?2:coarse?5:8,tipColor=new THREE.Color(['#c8c09a','#d0c59d','#b5b68a','#d2c7a7','#c4bc91'][i%5]);for(let j=1;j<=N;j++){const t=j/N,v=root.clone().add(V(Math.cos(a)*bend*t*t,h*(t-.42*t*t*t),Math.sin(a)*bend*t*t));ribbon(prev,v,.037*(1-(j-1)/N*.88),.037*(1-t*.94),col.clone().lerp(tipColor,Math.pow((j-1)/N,1.1)*.77),col.clone().lerp(tipColor,Math.pow(t,1.1)*.77));prev=v;}tuftLeaves++;
+ for(let i=0;i<(ultra?2:far?3:coarse?10:22);i++){const a=rg(0,TAU),h=rg(.58,1.35),bend=rg(.32,.86),root=V(rg(-.15,.15),0,rg(-.15,.15)),col=new THREE.Color(['#adbf81','#bdcb91','#a8bb77','#9eb376','#c7d19d'][i%5]);let prev=root;
+  const N=ultra?1:far?2:coarse?5:8,tipColor=new THREE.Color(['#c9cc9b','#d9cda4','#c3ce91','#ded4af','#c7c49c'][i%5]);for(let j=1;j<=N;j++){const t=j/N,v=root.clone().add(V(Math.cos(a)*bend*t*t,h*(t-.42*t*t*t),Math.sin(a)*bend*t*t));ribbon(prev,v,.037*(1-(j-1)/N*.88),.037*(1-t*.94),col.clone().lerp(tipColor,Math.pow((j-1)/N,1.1)*.77),col.clone().lerp(tipColor,Math.pow(t,1.1)*.77));prev=v;}tuftLeaves++;
  }
- for(let i=0;i<(far?3:coarse?5:8);i++){const a=rg(0,TAU),h=rg(1.16,1.90),bend=rg(.14,.52),root=V(rg(-.20,.20),0,rg(-.20,.20)),rootColor=new THREE.Color(['#a5ae78','#abb583','#b9bc8b','#94a36b'][i%4]),topColor=new THREE.Color(['#c8b98e','#d2c8a1','#c7bf94','#d1c5a4'][i%4]);
+ for(let i=0;i<(far?3:coarse?5:8);i++){const a=rg(0,TAU),h=rg(1.16,1.90),bend=rg(.14,.52),root=V(rg(-.20,.20),0,rg(-.20,.20)),rootColor=new THREE.Color(['#b4c18b','#bfd09a','#c2ca98','#a9be80'][i%4]),topColor=new THREE.Color(['#d0cb9e','#ded6ad','#c9cd9d','#d6d0a8'][i%4]);
   const stemColor=t=>rootColor.clone().lerp(topColor,.18+.82*Math.pow(t,.95));
   const stem=t=>root.clone().add(V(Math.cos(a)*bend*t*t,h*t,Math.sin(a)*bend*t*t));const N=far?1:coarse?5:8;for(let j=0;j<N;j++)ribbon(stem(j/N),stem((j+1)/N),.010*(1-j/N*.27),.008,stemColor(j/N),stemColor((j+1)/N));
   const base=stem(.82),L=rg(.54,.79),lean=rg(.23,.46),headColor=new THREE.Color(['#fffefa','#f6f6f0','#efefe8','#fffdf5'][i%4]),spread=rg(.25,.35)*(far?1.40:1);
@@ -67,9 +67,46 @@ export function makeMiscanthus(coarse=false,far=false,ultra=false){
 // small silvery seed clusters viewed at landscape scale.
 export function makeMarshGroundTexture(){
  const cv=document.createElement('canvas');cv.width=cv.height=512;const c=cv.getContext('2d'),r=makeRng(60771),im=c.createImageData(512,512);
- for(let y=0;y<512;y++)for(let x=0;x<512;x++){const f=.5+.18*Math.sin(x*TAU/512*2+y*TAU/512)+.14*Math.cos(x*TAU/512-y*TAU/512*3)+.11*Math.sin(x*TAU/512*7+y*TAU/512*11),g=.90+.2*r(),i=(y*512+x)*4;im.data[i]=(201+42*f)*g;im.data[i+1]=(203+39*f)*g;im.data[i+2]=(187+48*f)*g;im.data[i+3]=255;}c.putImageData(im,0,0);
+ for(let y=0;y<512;y++)for(let x=0;x<512;x++){
+  const u=x*TAU/512,v=y*TAU/512,f=.5+.22*Math.sin(u*2+v)+.13*Math.cos(u-v*3)+.08*Math.sin(u*7+v*11),g=.94+.12*r(),i=(y*512+x)*4;
+  // pale green / dry gold meadow, with a silver-white plume canopy
+  im.data[i]=(184+55*f)*g;im.data[i+1]=(189+51*f)*g;im.data[i+2]=(147+76*f)*g;im.data[i+3]=255;
+ }c.putImageData(im,0,0);
  const repeat=(x,y,f)=>{for(const dx of [-512,0,512])for(const dy of [-512,0,512])if(x+dx>-48&&x+dx<560&&y+dy>-48&&y+dy<560)f(x+dx,y+dy);};
- for(let i=0;i<14300;i++){const x=r()*512,y=r()*512,a=r()*TAU,L=4+19*r(),bright=r(),clr=bright<.21?'rgba(131,148,118,.26)':bright<.67?'rgba(225,229,215,.67)':'rgba(253,253,247,.82)';repeat(x,y,(X,Y)=>{c.strokeStyle=clr;c.lineWidth=.45+1.1*r();c.beginPath();c.moveTo(X,Y);c.quadraticCurveTo(X+Math.cos(a)*L*.53,Y+Math.sin(a)*L*.33,X+Math.cos(a)*L,Y+Math.sin(a)*L);c.stroke();});}
- for(let i=0;i<6200;i++){const x=r()*512,y=r()*512,a=r()*TAU,L=2+r()*6;repeat(x,y,(X,Y)=>{c.fillStyle=i%3?'rgba(254,253,247,.82)':'rgba(231,236,222,.77)';c.save();c.translate(X,Y);c.rotate(a);c.beginPath();c.ellipse(0,0,L,1.0+r()*1.2,0,0,TAU);c.fill();c.restore();});}
+ // Field-scale sweep: curved fine blades with green bases and straw tips.
+ for(let i=0;i<4200;i++){
+  const x=r()*512,y=r()*512,u=x*TAU/512,v=y*TAU/512,direction=-.61+.48*Math.sin(u*2+v)+.22*Math.cos(v*4-u),len=5+r()*15,dx=Math.cos(direction)*len,dy=Math.sin(direction)*len,L=.5+r()*1.2,color=r()<.38?'rgba(113,139,82,.36)':r()<.48?'rgba(184,187,134,.54)':'rgba(230,223,180,.57)';
+  repeat(x,y,(X,Y)=>{c.strokeStyle=color;c.lineWidth=L;c.beginPath();c.moveTo(X,Y);c.quadraticCurveTo(X+dx*.42,Y+dy*.18-2,X+dx,Y+dy);c.stroke();});
+ }
+ // Long ivory panicles arranged in natural clumps and irregular windrows.
+ // Not dots: each has a taper, central rachis and a feathered shoulder.
+ for(let i=0;i<3150;i++){
+  const x=r()*512,y=r()*512,u=x*TAU/512,v=y*TAU/512,field=.5+.30*Math.sin(u*3+v*2)+.18*Math.cos(u*6-v*5);
+  if(r()>.58+.39*field)continue;
+  const len=5+r()*11,ang=-.60+.40*Math.sin(u*2+v)+.18*Math.cos(v*4-u)+(r()-.5)*.42,dx=Math.cos(ang)*len,dy=Math.sin(ang)*len,w=1.2+r()*1.45,
+   shade=['#e3dfcf','#f2eee0','#faf7ec','#e8e7d8'][Math.floor(r()*4)];
+  repeat(x,y,(X,Y)=>{
+   c.strokeStyle='rgba(155,155,113,.25)';c.lineWidth=w+1;c.lineCap='round';c.beginPath();c.moveTo(X,Y+.7);c.quadraticCurveTo(X+dx*.5,Y+dy*.45+.7,X+dx,Y+dy+.7);c.stroke();
+   c.strokeStyle=shade;c.lineWidth=w;c.beginPath();c.moveTo(X+dx*.10,Y+dy*.10);c.quadraticCurveTo(X+dx*.55,Y+dy*.38-1,X+dx,Y+dy);c.stroke();
+   c.strokeStyle='rgba(255,252,239,.72)';c.lineWidth=.60;c.beginPath();c.moveTo(X+dx*.3,Y+dy*.23);c.quadraticCurveTo(X+dx*.72,Y+dy*.49-1.6,X+dx,Y+dy);c.stroke();
+  });
+ }
  const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.anisotropy=4;return tex;
+}
+// Separate sandbar silt, not the shared dark grass terrain map. Pale
+// mineral grains and subtle reed debris, fully seamless in both axes.
+export function makeShoalSiltTexture(size=256){
+ const data=new Uint8Array(size*size*4),r=makeRng(712529);
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  const u=x/size*TAU,v=y/size*TAU;
+  const dune=.5+.19*Math.sin(2*u+v)+.14*Math.cos(3*v-u)+.10*Math.sin(7*u-5*v);
+  const grain=(r()-.5)*13,vein=.5+.5*Math.sin(15*u+10*v+.6*Math.sin(v*3));
+  const i=(y*size+x)*4;
+  data[i]=Math.max(0,Math.min(255,235+17*dune+grain));
+  data[i+1]=Math.max(0,Math.min(255,224+18*dune+grain-3*vein));
+  data[i+2]=Math.max(0,Math.min(255,193+28*dune+grain-4*vein));data[i+3]=255;
+ }
+ const tex=new THREE.DataTexture(data,size,size,THREE.RGBAFormat);
+ tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+ tex.magFilter=THREE.LinearFilter;tex.minFilter=THREE.LinearMipmapLinearFilter;tex.generateMipmaps=true;tex.needsUpdate=true;return tex;
 }
