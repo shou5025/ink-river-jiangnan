@@ -1,9 +1,39 @@
+// A small periodic light-density atlas, not a photograph or emissive
+// decal. Curved Voronoi folds approximate focused light between wave
+// crests. The field will be advected by the actual source-water normals.
+export function causticFoldAtlas(size=256,cells=6){
+ const data=new Uint8Array(size*size*4);
+ const hash=(i,j,s)=>{let x=(Math.imul(i+37,374761393)^Math.imul(j+19,668265263)^Math.imul(s+7,1442695041))>>>0;x=Math.imul(x^(x>>>13),1274126177)>>>0;return (x^(x>>>16))>>>0;};
+ const wrap=x=>((x%cells)+cells)%cells,rand=(i,j,s)=>hash(wrap(i),wrap(j),s)/4294967296;
+ const smooth=(a,b,x)=>{let t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  const u=(x+.5)/size*cells,v=(y+.5)/size*cells,k=Math.PI*2/cells;
+  const px=u+.23*Math.sin(k*(2*v+u))+.11*Math.sin(k*(3*v-2*u)+.7);
+  const py=v+.21*Math.sin(k*(2*u-v)+1.1)+.12*Math.sin(k*(3*u+v));
+  const ix=Math.floor(px),iy=Math.floor(py);let a=Infinity,b=Infinity,ax=0,ay=0,bx=0,by=0;
+  for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
+   const cx=ix+dx,cy=iy+dy,sx=cx+.15+.70*rand(cx,cy,0),sy=cy+.15+.70*rand(cx,cy,1),d=(sx-px)**2+(sy-py)**2;
+   if(d<a){b=a;bx=ax;by=ay;a=d;ax=sx;ay=sy;}else if(d<b){b=d;bx=sx;by=sy;}
+  }
+  // Exact distance to the perpendicular bisector of two nearest sites.
+  // The soft shoulder broadens the narrow white fold into a natural glow.
+  const d=(b-a)/Math.max(.15,2*Math.hypot(ax-bx,ay-by));
+  const width=.028+.085*smooth(.15,.85,.5+.35*Math.sin(k*(u*2-v)+.85*Math.sin(k*v*2))+.15*Math.sin(k*(3*u+2*v)));
+  const core=1-smooth(.014,width+.025,d),halo=(1-smooth(width*.70,width*2.7+.025,d))*.55;
+  const modulation=.52+.29*Math.sin(k*(u+v*2)+.9*Math.sin(k*u*3))+.19*Math.sin(k*(3*u-2*v)+1.65);
+  const local=.19+.81*smooth(.12,.76,modulation);
+  const lum=Math.min(1,(core*.83+halo*.44)*local);
+  const i=(y*size+x)*4;data[i]=Math.round(lum*255);data[i+1]=Math.round(halo*local*255);data[i+2]=0;data[i+3]=255;
+ }
+ return data;
+}
 // A bounded first-bounce caustic approximation. The reflected ray is
 // traced back to the live river, with the same analytical crest phases
 // as waterField, and its local heightfield correction from the fluid.
 export const waterCausticGLSL=`
 uniform float bounceClock,bounceViewer;
 uniform sampler2D bounceFluid;
+uniform sampler2D bounceFoldAtlas;
 uniform vec2 bounceFluidOrigin,bounceFluidSize;
 vec2 bounceLogical(vec2 w){
  float s=atan(-w.y,w.x+318.3098861838)*318.3098861838;
@@ -32,7 +62,7 @@ void bounceWaves(vec3 source,out vec3 n,out vec3 hessian,out float h){
  vec2 worldGradient=mat2(cos(theta),-sin(theta),sin(theta),cos(theta))*g;
  n=normalize(vec3(-worldGradient.x,1.,-worldGradient.y));h*=.83;
 }
-vec3 reflectedRiverLight(vec3 p,vec3 normalView,vec3 sunDir,mat4 lightMatrix,sampler2D shadowMap,vec2 shadowSize){
+vec3 reflectedRiverLightStyled(vec3 p,vec3 normalView,vec3 sunDir,mat4 lightMatrix,sampler2D shadowMap,vec2 shadowSize,float stoneReceiver){
  if(p.y<=.055||p.y>6.6||dawnSunDisc(p)<.025)return vec3(0.);
  vec3 L=normalize(sunDir),R=reflect(-L,vec3(0.,1.,0.));
  vec3 approximateSource=p-R*(p.y/max(.10,R.y));approximateSource.y=.055;
@@ -64,9 +94,29 @@ vec3 reflectedRiverLight(vec3 p,vec3 normalView,vec3 sunDir,mat4 lightMatrix,sam
  float determinant=abs(Jxx*Jzz-Jxz*Jxz);
  float focus=clamp(.64/(.30+determinant),.13,2.0);
  float pattern=.28+2.05*focus;
+ if(stoneReceiver>.5){
+  // Project the actual source-water coordinates onto the receiver. The
+  // existing ray, normal, canal mask and solar shadow remain mandatory.
+  // Moving crests stretch the linked folds and keep line widths varying.
+  vec2 logical=bounceLogical(source.xz);
+  vec2 advection=vec2(.028,-.042)*bounceClock;
+  vec2 warp=vec2(.055*sin(logical.y*.67-bounceClock*.51),.068*sin(logical.x*.92+logical.y*.29+bounceClock*.42));
+  vec2 uv=logical*vec2(.205,.172)+advection+warp+n.xz*.24;
+  vec2 fold=texture2D(bounceFoldAtlas,uv).rg;
+  // Tight irregular cores and softer adjacent halation; leave the dark
+  // interstices and natural stone texture, instead of a solid bright area.
+  float filament=fold.r,softRidge=fold.g;
+  pattern=.19+.33*focus+(5.75+1.1*focus)*filament+1.15*softRidge;
+ }
  float fresnel=.02+.98*pow(1.-clamp(dot(L,n),.04,1.),5.);
  float fade=smoothstep(.055,.20,p.y)*(1.-smoothstep(3.7,6.6,p.y))*exp(-p.y*.16);
  float energy=sun*water*cosine*directional*fade*min(.28,fresnel)*4.35*pattern;
- return vec3(1.,.87,.62)*min(1.05,energy);
+ return mix(vec3(1.,.87,.62),vec3(1.,.96,.84),stoneReceiver)*min(mix(1.05,1.62,stoneReceiver),energy);
+}
+vec3 reflectedRiverLight(vec3 p,vec3 normalView,vec3 sunDir,mat4 lightMatrix,sampler2D shadowMap,vec2 shadowSize){
+ return reflectedRiverLightStyled(p,normalView,sunDir,lightMatrix,shadowMap,shadowSize,0.);
+}
+vec3 reflectedStoneRiverLight(vec3 p,vec3 normalView,vec3 sunDir,mat4 lightMatrix,sampler2D shadowMap,vec2 shadowSize){
+ return reflectedRiverLightStyled(p,normalView,sunDir,lightMatrix,shadowMap,shadowSize,1.);
 }
 `;

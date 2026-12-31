@@ -1,7 +1,7 @@
 import {GraphicsBudget,compactEvents} from './performance.js?v=10004';
 import {retargetSeatedLegs,SEATED_LIFT} from './seated-rower.js?v=10003';
 import {titleCruise} from './title-cruise.js?v=10001';
-import {waterCausticGLSL} from './water-caustic.js?v=9955';
+import {waterCausticGLSL,causticFoldAtlas} from './water-caustic.js?v=10100';
 import {sunVisibilityGLSL,riverMaskGLSL,dawnZoneGLSL} from './sun-visibility.js?v=9943';
 import {createDrizzle,drizzleAt} from './drizzle.js?v=10004';
 import {makeOilPaperUmbrella,openOilPaperUmbrella} from './oil-paper-umbrella.js?v=10007';
@@ -3841,7 +3841,9 @@ boat.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});for(co
 // construction/wardrobe setup. Each character owns a world-space light probe.
 const stableHumanProbes=[];
 const humanLightMatrix={value:sun.shadow.matrix};
-const bounceUniforms={bounceClock:water.material.uniforms.time,bounceViewer:water.material.uniforms.viewerS,bounceFluid:water.material.uniforms.fluidTexture,bounceFluidOrigin:water.material.uniforms.fluidOrigin,bounceFluidSize:water.material.uniforms.fluidSize,bounceSun:{value:SUN_DIR},bounceShadowMatrix:humanLightMatrix};
+const foldAtlas=new THREE.DataTexture(causticFoldAtlas(256,6),256,256,THREE.RGBAFormat,THREE.UnsignedByteType);
+foldAtlas.wrapS=foldAtlas.wrapT=THREE.RepeatWrapping;foldAtlas.minFilter=THREE.LinearMipmapLinearFilter;foldAtlas.magFilter=THREE.LinearFilter;foldAtlas.generateMipmaps=true;foldAtlas.colorSpace=THREE.NoColorSpace;foldAtlas.needsUpdate=true;
+const bounceUniforms={bounceFoldAtlas:{value:foldAtlas},bounceClock:water.material.uniforms.time,bounceViewer:water.material.uniforms.viewerS,bounceFluid:water.material.uniforms.fluidTexture,bounceFluidOrigin:water.material.uniforms.fluidOrigin,bounceFluidSize:water.material.uniforms.fluidSize,bounceSun:{value:SUN_DIR},bounceShadowMatrix:humanLightMatrix};
 
 const humanLightCode=characterLightChunk(THREE.ShaderChunk.lights_fragment_begin);
 function installHumanLighting(root){
@@ -4258,7 +4260,7 @@ scene.traverse(o=>{
  if(!o.isMesh)return;
  for(const m0 of (Array.isArray(o.material)?o.material:[o.material])){
   if(!m0?.isMeshStandardMaterial||dawnMaterials.has(m0))continue;dawnMaterials.add(m0);
-  const prior=m0.onBeforeCompile,oldKey=m0.customProgramCacheKey(),surfaceBounce=!o.userData.stableHumanLight&&m0!==reedMat&&m0!==farReedMat&&m0!==marshGroundMat;
+  const prior=m0.onBeforeCompile,oldKey=m0.customProgramCacheKey(),surfaceBounce=!o.userData.stableHumanLight&&m0!==reedMat&&m0!==farReedMat&&m0!==marshGroundMat,stoneReceiver=m0.normalMap===dryNormal||m0.map===dryRock||m0.map===lotusGrayMap||m0===m.brick;
   m0.onBeforeCompile=(shader,r)=>{
    prior.call(m0,shader,r);
    shader.vertexShader='varying float vDawnExposure;\n'+dawnZoneGLSL+shader.vertexShader;
@@ -4288,7 +4290,7 @@ ${waterCausticGLSL}
 #endif`);
     shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
 #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
-reflectedLight.indirectDiffuse += material.diffuseColor*reflectedRiverLight(vWaterBounceWorld,normal,bounceSun,bounceShadowMatrix,directionalShadowMap[0],directionalLightShadows[0].shadowMapSize)*${(m0===reedMat||m0===farReedMat)?".06":"1."};
+reflectedLight.indirectDiffuse += material.diffuseColor*${stoneReceiver?"reflectedStoneRiverLight":"reflectedRiverLight"}(vWaterBounceWorld,normal,bounceSun,bounceShadowMatrix,directionalShadowMap[0],directionalLightShadows[0].shadowMapSize)*${(m0===reedMat||m0===farReedMat)?".06":"1."};
 #endif`);
    }
 
@@ -4318,7 +4320,7 @@ reflectedLight.indirectDiffuse += material.diffuseColor*reflectedRiverLight(vWat
       reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.075,.095,.065);`);
    }
   };
-  m0.customProgramCacheKey=()=>oldKey+'_worldDawn9955_'+(surfaceBounce?1:0);
+  m0.customProgramCacheKey=()=>oldKey+'_worldDawn10100_'+(surfaceBounce?1:0)+'_'+(stoneReceiver?1:0);
  }
 });
 applyGraphics();if(perfDisplay)$('perfPanel').hidden=false;updateTask();$('load').style.display='none';$('titleScreen').hidden=false;riverSound.start();syncTitleAudio();setInterval(syncTitleAudio,700);requestAnimationFrame(frame);
