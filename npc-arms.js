@@ -11,7 +11,7 @@ function builder(){const P=[],U=[],J=[],W=[],I=[];function point(p,u,t,weights){
 function between(a,b,t){return a.clone().lerp(b,t);}
 function basis(axis){const u=v(0,0,1).cross(axis).normalize();if(u.lengthSq()<.01)u.set(1,0,0);return [u,axis.clone().cross(u).normalize()];}
 function ellipseRing(c,axis,rx,rz,weights,fold=.0,phase=0){const [u,w]=basis(axis);return {weights,point:a=>{const f=1+fold*(Math.sin(a*5+phase)+.45*Math.cos(a*9-phase));return c.clone().addScaledVector(u,Math.cos(a)*rx*f).addScaledVector(w,Math.sin(a)*rz*f);}};}
-export function makeIndependentNpcGeometry(joint,work=false){
+export function makeIndependentNpcGeometry(joint,work=false,pedestrian=false){
  const shirt=builder(),skin=builder(),collar=builder();
  const torso=[[.845,.205,.131,-.019],[.866,.207,.134,-.019],[.94,.193,.133,-.011],[1.02,.180,.132,-.007],[1.10,.179,.137,-.009],[1.20,.186,.139,-.012],[1.29,.186,.132,-.015],[1.35,.179,.114,-.017],[1.39,.161,.096,-.016],[1.425,.108,.078,-.010],[1.448,.071,.065,-.004],[1.46,.069,.063,-.004]];
  const torsoW=y=>{const a=smooth((y-.94)/.13),b=smooth((y-1.14)/.14);return [[joint.Pelvis,1-a],[joint.Spine,a*(1-b)],[joint.Chest,a*b]];};
@@ -22,12 +22,20 @@ export function makeIndependentNpcGeometry(joint,work=false){
  const armData=[];
  for(const side of ['L','R']){
   const U=joint['UpperArm'+side],F=joint['Forearm'+side],H=joint['Hand'+side],sg=side==='L'?1:-1,A=jPos[U],B=jPos[F],C=jPos[H];
-  const path=new THREE.CatmullRomCurve3([A.clone().add(v(-sg*.033,.011,0)),between(A,B,.34),between(A,B,.79),B,between(B,C,.24),between(B,C,.62),C],false,'centripetal');
-  const armWeights=t=>{const root=1-smooth(t/.29),elbow=smooth((t-.34)/.34),wrist=smooth((t-.94)/.06);return [[joint.Chest,root],[U,(1-root)*(1-elbow)],[F,(1-root)*elbow*(1-wrist)],[H,(1-root)*elbow*wrist]];};
+  // A pedestrian sleeve follows the sloping shoulder instead of rising
+  // around the outward arm joint like a rigid padded epaulette. Keep the
+  // original elbow/wrist path and shoulder overlap into the torso.
+  const path=new THREE.CatmullRomCurve3([A.clone().add(v(-sg*.083,pedestrian?-.053:-.025,-.008)),A.clone().add(v(-sg*.010,pedestrian?-.035:.005,0)),between(A,B,.34),between(A,B,.79),B,between(B,C,.24),between(B,C,.62),C],false,'centripetal');
+  const armWeights=t=>{const root=1-smooth((t-.065)/.30),elbow=smooth((t-.37)/.33),wrist=smooth((t-.94)/.06);return [[joint.Chest,root],[U,(1-root)*(1-elbow)],[F,(1-root)*elbow*(1-wrist)],[H,(1-root)*elbow*wrist]];};
   const end=work?.72:.94,rings=[];
   // Rounded biceps, substantial elbow and tapering cuffs. Work clothes
   // remain short-sleeved but do not collapse into a narrow stick.
-  const sleeveRadius=t=>(.078+.011*Math.sin(Math.PI*t)+.010*smooth((t-.43)/.49))*(.86+.14*smooth(t/.13));
+  // Only the active walking male garment receives the softer, narrower
+  // shoulder cap. The sleeves taper through the arm and retain a little
+  // cloth volume at the cuff to cover the native hand seam.
+  const sleeveRadius=t=>pedestrian
+    ?.048+.017*Math.exp(-Math.pow((t-.32)/.23,2))+.025*smooth((t-.53)/.41)
+    :.078+.016*Math.exp(-Math.pow((t-.16)/.20,2))+.010*Math.sin(Math.PI*t)+.010*smooth((t-.43)/.49);
   const forearmRadius=t=>.032+.016*(1-t)+.012*Math.exp(-Math.pow((t-.69)/.20,2));for(let i=0;i<=28;i++){const t=end*i/28,p=path.getPointAt(t),axis=path.getTangentAt(t),r=sleeveRadius(t)*(1+.035*Math.sin(i*1.37));rings.push(ellipseRing(p,axis,r,r*.91,armWeights(t),.035,t*8));}shirt.ringTube(rings,24);
   const cuffR=sleeveRadius(end);collar.ringTube([end-.024,end,end+.020].map((t,i)=>ellipseRing(path.getPointAt(t),path.getTangentAt(t),cuffR*(i===2?.84:1.025),cuffR*(i===2?.78:.94),armWeights(t))),24);
   const bare=[];for(let i=0;i<=15;i++){const t=end+(1-end)*i/15,p=path.getPointAt(t),axis=path.getTangentAt(t),r=forearmRadius(t);bare.push(ellipseRing(p,axis,r,r*.91,armWeights(t)));}skin.ringTube(bare,24);
@@ -44,7 +52,7 @@ export function makeIndependentNpcGeometry(joint,work=false){
 // Keep the original textured garment, cuffs and hands. Only remove the
 // few triangles welded between separate limbs in the source clasped pose.
 // An inset, textured backing closes the small holes hidden by the clasp.
-export function repairNpcMale(source,linen,work=false){
+export function repairNpcMale(source,linen,work=false,pedestrian=false){
  let old;source.traverse(o=>{if(o.isSkinnedMesh&&!old)old=o;});if(!old)return null;
  const original=old.geometry,geometry=original.clone(),pos=geometry.attributes.position,uv=geometry.attributes.uv,idx=geometry.index,si=geometry.attributes.skinIndex,sw=geometry.attributes.skinWeight;
  const joints={positions:[]};old.skeleton.bones.forEach((b,i)=>{joints[b.name]=i;joints.positions[i]=new THREE.Vector3().setFromMatrixPosition(old.skeleton.boneInverses[i].clone().invert());});
@@ -65,7 +73,7 @@ export function repairNpcMale(source,linen,work=false){
    const qa=clamp(p.clone().sub(A).dot(a)/(alen*alen)),qb=clamp(p.clone().sub(B).dot(b)/(blen*blen));
    const da=p.distanceToSquared(A.clone().addScaledVector(a,qa)),db=p.distanceToSquared(B.clone().addScaledVector(b,qb));
    const join=smooth(.5+(da-db)/.025),t=(qa*alen*(1-join)+(alen+qb*blen)*join)/(alen+blen);
-   const root=1-smooth(t/.34),elbow=smooth((t-.34)/.32),past=p.clone().sub(C).dot(b.clone().normalize());
+   const root=1-smooth((t-.035)/.34),elbow=smooth((t-.34)/.32),past=p.clone().sub(C).dot(b.clone().normalize());
    // The whole native garment is weighted along the anatomical arm axis.
    // Smooth transitions prevent adjacent triangles near a wrist or elbow
    // from choosing unrelated bones and stretching into a long filament.
@@ -78,16 +86,17 @@ export function repairNpcMale(source,linen,work=false){
  for(let i=0;i<idx.count;i+=3){
   const t=[idx.getX(i),idx.getX(i+1),idx.getX(i+2)],sg=t.map(k=>side[k]),y=t.reduce((a,k)=>a+pos.getY(k),0)/3;
   if(sg.includes(-1)&&sg.includes(1)){splitCross++;for(const k of t)if(side[k])cross[side[k]===1?1:0].add(k);continue;}
-  if(sg.includes(0)&&sg.some(x=>x!==0)&&y>.92&&y<1.47){splitTorso++;continue;}
+  const shoulderSeam=sg.includes(0)&&sg.some(x=>x!==0)&&t.every(k=>pos.getY(k)>1.315)&&y<1.46;
+  if(sg.includes(0)&&sg.some(x=>x!==0)&&y>.92&&y<1.47&&!shoulderSeam){splitTorso++;continue;}
   // Keep every original palm patch, but replace the coalesced fabric
   // sleeve with one continuous surface so the elbow never forms a bulb.
-  if(sg.some(x=>x!==0)&&!t.some(k=>names[dominant[k]].startsWith('Hand'))){sleeveFaces++;continue;}
+  if(!shoulderSeam&&sg.some(x=>x!==0)&&!t.some(k=>names[dominant[k]].startsWith('Hand'))){sleeveFaces++;continue;}
   keep.push(...t);
  }
  geometry.setIndex(keep);geometry.attributes.skinWeight.needsUpdate=true;geometry.attributes.skinIndex.needsUpdate=true;old.geometry=geometry;
  // Only an interior liner is procedural. Transfer UVs from the same
  // native garment, so even a revealed inner fold retains its material.
- const interior=makeIndependentNpcGeometry(joints,false).shirt,ip=interior.attributes.position,iu=interior.attributes.uv;
+ const interior=makeIndependentNpcGeometry(joints,false,pedestrian).shirt,ip=interior.attributes.position,iu=interior.attributes.uv;
  const ringGroups=[[0,12,41],[12*41,29,25],[12*41+29*25,29,25]];
  for(const [start,rings,n] of ringGroups)for(let j=0;j<rings;j++){
   const c=new THREE.Vector3();for(let k=0;k<n-1;k++)c.add(new THREE.Vector3().fromBufferAttribute(ip,start+j*n+k));c.multiplyScalar(1/(n-1));
@@ -126,4 +135,22 @@ export function repairNpcMale(source,linen,work=false){
  }
  source.userData.independentNpcArms=true;source.userData.originalGarmentRestored=true;source.userData.splitCross=splitCross;source.userData.splitTorso=splitTorso;source.userData.wideSleeves=true;
  return {splitCross,splitTorso,sleeveFaces,kept:keep.length/3,original:idx.count/3};
+}
+
+// Lower only independently articulated NPC shoulder attachment points,
+// in model-up coordinates (not the arbitrarily oriented local bone axes).
+// Do not change the inverse-bind pose or arm lengths; the existing soft
+// chest blend follows the drop while elbow/wrist IK retains the grip.
+export function lowerNpcShoulders(src,bones,drop=.078){
+ if(!src?.userData.independentNpcArms||src.userData.loweredNpcShoulders)return;
+ src.updateWorldMatrix(true,true);
+ const modelQ=src.getWorldQuaternion(new THREE.Quaternion());
+ for(const side of ['L','R']){
+  const upper=bones['UpperArm'+side];if(!upper?.parent)continue;
+  const localDrop=v(0,-drop,0).applyQuaternion(modelQ)
+    .applyQuaternion(upper.parent.getWorldQuaternion(new THREE.Quaternion()).invert());
+  upper.position.add(localDrop);
+ }
+ src.userData.loweredNpcShoulders=drop;
+ src.updateWorldMatrix(true,true);
 }

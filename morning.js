@@ -14,17 +14,83 @@ export function createMorning(renderer,sun,cinematic=false){
  target.texture.colorSpace=THREE.LinearSRGBColorSpace;target.texture.minFilter=target.texture.magFilter=THREE.LinearFilter;
  const scatter=new THREE.WebGLRenderTarget(2,2,{type,depthBuffer:false,stencilBuffer:false});scatter.texture.minFilter=scatter.texture.magFilter=THREE.LinearFilter;const bloomA=new THREE.WebGLRenderTarget(2,2,{type,depthBuffer:false}),bloomB=new THREE.WebGLRenderTarget(2,2,{type,depthBuffer:false});const brightSeed=new THREE.WebGLRenderTarget(2,2,{type,depthBuffer:false});const glareTarget=new THREE.WebGLRenderTarget(2,2,{type,depthBuffer:false});for(const q of [bloomA,bloomB,brightSeed,glareTarget])q.texture.minFilter=q.texture.magFilter=THREE.LinearFilter;
  const invProj=new THREE.Matrix4(),cameraWorld=new THREE.Matrix4(),eye=new THREE.Vector3(),lightDir=new THREE.Vector3(),shadowMatrix=new THREE.Matrix4();
+ const steamNoise=(()=> {
+  const N=64,bytes=new Uint8Array(N*N*N*2);let seed=6328945;
+  const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  const octaves=[4,9,18].map(n=>({n,a:Float32Array.from({length:n*n*n},rand),b:Float32Array.from({length:n*n*n},rand)}));
+  const lerp=(a,b,t)=>a+(b-a)*t,curve=t=>t*t*(3-2*t);
+  function noise(o,x,y,z,channel){
+   const n=o.n,a=o[channel],xx=x*n/N,yy=y*n/N,zz=z*n/N,i=Math.floor(xx),j=Math.floor(yy),k=Math.floor(zz),u=curve(xx-i),v=curve(yy-j),w=curve(zz-k);
+   const at=(x,y,z)=>a[((z%n)*n+y%n)*n+x%n];
+   return lerp(lerp(lerp(at(i,j,k),at(i+1,j,k),u),lerp(at(i,j+1,k),at(i+1,j+1,k),u),v),lerp(lerp(at(i,j,k+1),at(i+1,j,k+1),u),lerp(at(i,j+1,k+1),at(i+1,j+1,k+1),u),v),w);
+  }
+  for(let z=0;z<N;z++)for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+   const i=((z*N+y)*N+x)*2;
+   bytes[i]=Math.round(255*(.63*noise(octaves[0],x,y,z,'a')+.27*noise(octaves[1],x,y,z,'a')+.10*noise(octaves[2],x,y,z,'a')));
+   bytes[i+1]=Math.round(255*(.48*noise(octaves[0],x,y,z,'b')+.35*noise(octaves[1],x,y,z,'b')+.17*noise(octaves[2],x,y,z,'b')));
+  }
+  const tex=new THREE.Data3DTexture(bytes,N,N,N);tex.format=THREE.RGFormat;tex.type=THREE.UnsignedByteType;tex.minFilter=tex.magFilter=THREE.LinearFilter;tex.wrapS=tex.wrapT=tex.wrapR=THREE.RepeatWrapping;tex.unpackAlignment=1;tex.needsUpdate=true;return tex;
+ })();
+ const steamFieldGLSL=`
+ uniform highp sampler3D steamNoise;
+ uniform float steamZone,steamMarsh;
+ float steamDensity(vec3 p,float time,float wind){
+  if(p.y<-.10||p.y>4.20)return 0.;
+  float at=mod(atan(-p.z,p.x+318.3098861838)*318.3098861838,2000.);
+  float lake=smoothstep(802.,844.,at)*(1.-smoothstep(1083.,1125.,at)),marsh=smoothstep(1542.,1585.,at)*(1.-smoothstep(1890.,1930.,at));
+  float region=max(lake,marsh);
+  if(region<.002||p.y>mix(1.85,4.20,marsh))return 0.;
+  float water=solarRiverMask(p);
+  if(water<.002)return 0.;
+  // Broad horizontal spacing and tapered upright plumes. Advection
+  // moves the entire 3D pattern continuously in world coordinates, and
+  // the second channel breaks up tops into wispy rising pockets.
+  vec3 q=vec3((p.x-wind*.25)*.048,(p.y-time*.057)*.178,(p.z+wind*.68)*.048);
+  vec2 cloud=texture(steamNoise,q).rg;
+  float billow=smoothstep(.42,.65,cloud.r);
+  float wisps=smoothstep(.30,.70,cloud.g);
+  float top=.48+1.26*wisps;
+  float base=smoothstep(-.10,.12,p.y);
+  float vertical=base*(1.-smoothstep(top*.34,top,p.y));
+  float edges=smoothstep(.12,.76,billow*mix(.61,1.12,wisps));
+  float oldSteam=water*region*vertical*edges*mix(.74,1.0,marsh);
+  if(marsh<.002)return oldSteam;
+  // Wetland steam rises from sparse, persistent roots in actual water.
+  // The volume moves upwards about 0.106 m/s; greater wind shear and
+  // progressively finer wisps appear with height. The second texture
+  // channel varies the local plume top, not one horizontal slab boundary.
+  float y=max(0.,p.y)*.80;
+  vec2 flow=vec2(-wind*.25-y*(.20+.06*y),wind*.68+y*(.13+.045*y));
+  vec2 root=texture(steamNoise,vec3((p.x+flow.x*.32)*.095,.37,(p.z+flow.y*.32)*.095)).rg;
+  vec2 adv=texture(steamNoise,vec3((p.x+flow.x)*.113,(y-time*.085)*.205,(p.z+flow.y)*.113)).rg;
+  float source=smoothstep(.28,.68,root.r);
+  float plume=smoothstep(.32,.70,adv.r);
+  float wispy=smoothstep(.28,.74,adv.g);
+  float plumeTop=1.10+2.20*smoothstep(.26,.76,root.g*.54+adv.g*.46);
+  float dissolve=exp(-y*.43)*(1.-smoothstep(plumeTop*.48,plumeTop,y));
+  float origin=smoothstep(-.10,.105,p.y);
+  // Decrease bulk near the water; more contrast between open water and
+  // isolated pockets, keeping the original integrated optical depth.
+  float core=origin*source*plume*mix(.63,1.20,wispy)*dissolve;
+  float newSteam=water*marsh*core*1.20;
+  return mix(oldSteam,newSteam,marsh);
+ }
+ `;
+
  const quadVS='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
  const scattering=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,toneMapped:false,
-  uniforms:{depthTex:{value:target.depthTexture},shadowTex:{value:null},shadowReady:{value:0},airSamples:{value:30},reachGain:{value:1},lotusUpperClarity:{value:0},invProj:{value:invProj},cameraWorld:{value:cameraWorld},eye:{value:eye},sunDir:{value:lightDir},sunTint:{value:sun.color},sunPower:{value:sun.intensity},shadowMatrix:{value:shadowMatrix},clock:{value:0},airWind:{value:0},shadowTexel:{value:1/2048}},
+  uniforms:{depthTex:{value:target.depthTexture},shadowTex:{value:null},shadowReady:{value:0},airSamples:{value:30},reachGain:{value:1},marshDawn:{value:0},lotusUpperClarity:{value:0},invProj:{value:invProj},cameraWorld:{value:cameraWorld},eye:{value:eye},sunDir:{value:lightDir},sunTint:{value:sun.color},sunPower:{value:sun.intensity},steamNoise:{value:steamNoise},steamZone:{value:0},steamMarsh:{value:0},shadowMatrix:{value:shadowMatrix},clock:{value:0},airWind:{value:0},shadowTexel:{value:1/2048}},
   vertexShader:quadVS,
   fragmentShader:`
   varying vec2 vUv;
-  uniform sampler2D depthTex,shadowTex;uniform float shadowReady,clock,airWind,shadowTexel,reachGain,sunPower,lotusUpperClarity;uniform int airSamples;
+  uniform sampler2D depthTex,shadowTex;uniform float shadowReady,clock,airWind,shadowTexel,reachGain,sunPower,lotusUpperClarity,marshDawn;uniform int airSamples;
   uniform mat4 invProj,cameraWorld,shadowMatrix;uniform vec3 eye,sunDir,sunTint;
+  uniform vec3 mistCenter[3],mistRadius[3];uniform float mistActive[3];
   float rnd(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 ${sunVisibilityGLSL}
 ${dawnZoneGLSL}
+${riverMaskGLSL}
+${steamFieldGLSL}
   float readShadow(vec3 p){
    if(shadowReady<.5)return 0.;
    vec2 v=solarVisibility(shadowTex,shadowMatrix*vec4(p,1.),shadowTexel);
@@ -39,11 +105,15 @@ ${dawnZoneGLSL}
    float pockets=smoothstep(.24,.78,broad*.74+detail*.26);
    float h=(p.y-1.55)/3.00;float low=exp(-h*h);
    float high=1.-smoothstep(7.5,13.,p.y);
-   return (.003+.022*low)*(.27+.73*pockets)*high*(1.-.20*lotusUpperClarity*smoothstep(2.65,5.5,p.y));
+   float original=(.003+.022*low)*(.27+.73*pockets)*high*(1.-.20*lotusUpperClarity*smoothstep(2.65,5.5,p.y));
+   if(steamZone<.001)return original;
+   // Only local river steam contributes density. Lotus stays below
+   // 1.85m; irregular marsh plumes dissolve naturally below 4.20m.
+   float steam=steamDensity(p,clock,airWind)*.105;
+   return mix(original,original*.40+steam,steamZone);
   }
   // Project a reflected ray back onto the true navigable water region.
   // No light is bounced from a bank, building or imaginary infinite plane.
-${riverMaskGLSL}
   float scatteringPhase(float mu){
    // Henyey–Greenstein forward scattering, bounded at the unresolved
    // solar disc. The small isotropic term includes diffuse sky light.
@@ -68,7 +138,10 @@ ${riverMaskGLSL}
     // Beer–Lambert transmittance and actual sunlight occlusion: no
     // additive lighting in the shadowed volumes between the sunbeams.
     float extinction=1.-exp(-density*stepLen);
-    direct+=trans*extinction*sunlit*phase*localRange;
+    // Low sunlit steam only: the sky and shadowed vapour retain
+    // their earlier extinction and density.
+    float warmLow=marshDawn*(1.-smoothstep(1.0,2.65,p.y))*.83;
+    direct+=trans*extinction*sunlit*phase*localRange*(1.+warmLow);
     // A weak, Fresnel-limited reflection illuminates the underside of
     // low mist only where its source on the water receives sunlight.
     if(p.y>.035&&p.y<2.65&&mod(float(j),2.)<.5){
@@ -82,9 +155,9 @@ ${riverMaskGLSL}
     trans*=exp(-density*stepLen*.94);
    }
    // Alpha stores depth, so the volume cannot bleed over near objects.
-   vec3 tint=mix(sunTint,vec3(1.),.16);
-   float brightness=clamp(sunPower/2.52,0.,1.30)*reachGain;
-   gl_FragColor=vec4(tint*min((direct*.88+reflected)*brightness,.33),dist/64.);
+   vec3 tint=mix(sunTint,vec3(1.),mix(.16,.018,marshDawn));
+   float brightness=clamp(sunPower/2.52,0.,mix(1.30,1.51,marshDawn))*reachGain;
+   gl_FragColor=vec4(tint*min((direct*.88+reflected)*brightness,mix(.33,.43,marshDawn)),dist/64.);
   }`});
  const bright=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,toneMapped:false,uniforms:{source:{value:target.texture},depthTex:{value:target.depthTexture},invProj:{value:invProj},cameraWorld:{value:cameraWorld},texel:{value:new THREE.Vector2(1,1)},hdr:{value:hdr?1:0}},vertexShader:quadVS,fragmentShader:`varying vec2 vUv;uniform sampler2D source,depthTex;uniform mat4 invProj,cameraWorld;uniform vec2 texel;uniform float hdr;
  vec3 extract(vec3 c){float peak=max(max(c.r,c.g),c.b),threshold=mix(.80,.97,hdr);float weight=smoothstep(threshold,threshold+.32,peak);return min(c,vec3(3.))*weight*min(1.,max(0.,peak-threshold+.15));}
@@ -117,11 +190,13 @@ ${riverMaskGLSL}
  const glare=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,toneMapped:false,uniforms:{glintTex:{value:brightSeed.texture},scenePixel:{value:new THREE.Vector2(1,1)}},vertexShader:quadVS,fragmentShader:`varying vec2 vUv;uniform sampler2D glintTex;uniform vec2 scenePixel;
  void main(){float x=0.,y=0.;for(int i=1;i<=5;i++){float k=float(i),w=exp(-.47*k);vec2 dx=vec2(scenePixel.x*k*3.,0.),dy=vec2(0.,scenePixel.y*k*2.4);x+=(texture2D(glintTex,vUv+dx).a+texture2D(glintTex,vUv-dx).a)*w;y+=(texture2D(glintTex,vUv+dy).a+texture2D(glintTex,vUv-dy).a)*w;}gl_FragColor=vec4(min(1.,.38*x+.27*y),0.,0.,1.);}`});
  const composite=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,toneMapped:true,
-  uniforms:{mistSamples:{value:12},aoSamples:{value:8},sceneTex:{value:target.texture},depthTex:{value:target.depthTexture},invProj:{value:invProj},cameraWorld:{value:cameraWorld},clock:{value:0},riverWind:{value:0},mistCenter:{value:Array.from({length:3},()=>new THREE.Vector3())},mistRadius:{value:Array.from({length:3},()=>new THREE.Vector3(4,1.5,6))},mistActive:{value:new Float32Array(3)},lightTex:{value:scatter.texture},bloomTex:{value:bloomA.texture},glareTex:{value:glareTarget.texture},shaftEnabled:{value:1},bloomEnabled:{value:1},lightPixel:{value:new THREE.Vector2(1,1)},scenePixel:{value:new THREE.Vector2(1,1)},hdr:{value:hdr?1:0},marshClarity:{value:0},highAirClarity:{value:0},lotusUpperClarity:{value:0},lotusHorizonMist:{value:0},mapleLowClarity:{value:0},marshHorizonMist:{value:0},postStrength:{value:1}},
+  uniforms:{steamNoise:{value:steamNoise},steamZone:{value:0},steamMarsh:{value:0},mistSamples:{value:12},aoSamples:{value:8},sceneTex:{value:target.texture},depthTex:{value:target.depthTexture},invProj:{value:invProj},cameraWorld:{value:cameraWorld},clock:{value:0},riverWind:{value:0},mistCenter:{value:Array.from({length:3},()=>new THREE.Vector3())},mistRadius:{value:Array.from({length:3},()=>new THREE.Vector3(4,1.5,6))},mistActive:{value:new Float32Array(3)},lightTex:{value:scatter.texture},bloomTex:{value:bloomA.texture},glareTex:{value:glareTarget.texture},shaftEnabled:{value:1},bloomEnabled:{value:1},lightPixel:{value:new THREE.Vector2(1,1)},scenePixel:{value:new THREE.Vector2(1,1)},hdr:{value:hdr?1:0},marshClarity:{value:0},highAirClarity:{value:0},lotusUpperClarity:{value:0},lotusHorizonMist:{value:0},mapleLowClarity:{value:0},marshHorizonMist:{value:0},marshDawn:{value:0},postStrength:{value:1}},
   vertexShader:quadVS,
   fragmentShader:`
   ${windFieldGLSL}
-  varying vec2 vUv;uniform sampler2D sceneTex,lightTex,bloomTex,depthTex,glareTex;uniform float shaftEnabled,bloomEnabled;uniform mat4 invProj,cameraWorld;uniform float clock,riverWind,marshClarity,highAirClarity,lotusUpperClarity,lotusHorizonMist,mapleLowClarity,marshHorizonMist;uniform float mistActive[3];uniform vec3 mistCenter[3],mistRadius[3];uniform vec2 lightPixel,scenePixel;uniform float hdr,postStrength;uniform int mistSamples,aoSamples;
+  varying vec2 vUv;uniform sampler2D sceneTex,lightTex,bloomTex,depthTex,glareTex;uniform float shaftEnabled,bloomEnabled;uniform mat4 invProj,cameraWorld;uniform float clock,riverWind,marshClarity,highAirClarity,lotusUpperClarity,lotusHorizonMist,mapleLowClarity,marshHorizonMist,marshDawn;uniform float mistActive[3];uniform vec3 mistCenter[3],mistRadius[3];uniform vec2 lightPixel,scenePixel;uniform float hdr,postStrength;uniform int mistSamples,aoSamples;
+  ${riverMaskGLSL}
+  ${steamFieldGLSL}
   vec3 viewAt(vec2 uv){float d=texture2D(depthTex,clamp(uv,vec2(.001),vec2(.999))).r;vec4 p=invProj*vec4(uv*2.-1.,d*2.-1.,1.);return p.xyz/p.w;}
   // Subtle depth-based contact occlusion at actual junctions (shoes/deck,
   // beams/walls, steps/ground). No fake projected planes in air.
@@ -212,9 +287,39 @@ ${riverMaskGLSL}
     vec3 p=eye+dir*at;
     float town=oldTownMist(p);
     float fade=1.-smoothstep(45.,76.,at);
-    tau+=riverVapor(p)*mix(.057,.255,town)*fade*len*.25;
+    float marshAt=mod(atan(-p.z,p.x+318.3098861838)*318.3098861838,2000.);
+    float dawnZone=marshDawn*smoothstep(1540.,1600.,marshAt)*(1.-smoothstep(1905.,1970.,marshAt));
+    float vapor=riverVapor(p);
+    float ordinary=vapor*mix(.057,.255,town);
+    float dawnVapor=.250*vapor*smoothstep(.025,.25,vapor);
+    tau+=mix(ordinary,dawnVapor,dawnZone)*fade*len*.25;
    }
    return tau;
+  }
+  // The old sinusoidal ribbons are replaced in the two wide reaches
+  // by the new low, irregular volumetric plumes. Clip the ray segment
+  // before the first opaque surface, and never paint a horizon stripe.
+  float openWaterSteam(vec3 dst){
+   vec3 eye=cameraWorld[3].xyz,delta=dst-eye;
+   float total=length(delta);if(total<.1)return 0.;
+   vec3 dir=delta/total;float run=min(total,68.),lo=0.,hi=run;
+   float steamTop=mix(1.85,4.20,steamMarsh);
+   if(abs(dir.y)<.00001){if(eye.y>=steamTop||eye.y<-.10)return 0.;}
+   else{
+    float a=(-.10-eye.y)/dir.y,b=(steamTop-eye.y)/dir.y;
+    lo=max(0.,min(a,b));hi=min(run,max(a,b));
+   }
+   float span=hi-lo;if(span<=0.)return 0.;
+   float tau=0.;
+   // Integrate the visible region, not the whole ray. Same 8 samples
+   // as the previous version; individual plume tops dissolve in density.
+   for(int i=0;i<8;i++){
+    float d=lo+span*(float(i)+.5)*.125;
+    vec3 p=eye+dir*d;
+    float fade=smoothstep(1.7,4.2,d)*(1.-smoothstep(49.,68.,d));
+    tau+=steamDensity(p,clock,riverWind)*fade;
+   }
+   return tau*span*.125*mix(.105,.138,steamMarsh);
   }
   // One neutral mist volume along the actual ray. Do not apply a
   // separate veil based on the height/material of the destination.
@@ -283,21 +388,33 @@ ${riverMaskGLSL}
    float mapleGroundRelief=mapleLowClarity*(1.-smoothstep(2.7,5.8,wp.y))*smoothstep(.12,.42,wp.y)*smoothstep(12.,28.,d);
    float townSurface=oldTownMist(wp);
    float density=nearFog*(.035+.11*lowMist)*vapor*(1.-townSurface)*(1.-.58*altitudeRelief)*(1.-.15*mapleGroundRelief)*lakeUpperKeep;
-   c=mix(c,vec3(.39,.49,.40),clamp(density*.78*(1.-.69*marshClarity)*postStrength,0.,mix(.10,.13,oldTownMist(wp))));
-   float localFog=ambientRiverMist(wp);
+   c=mix(c,vec3(.39,.49,.40),clamp(density*.78*(1.-.69*marshClarity)*postStrength*(1.-.73*steamZone),0.,mix(.10,.13,oldTownMist(wp))));
+   float localFog=steamZone>.999?0.:ambientRiverMist(wp)*(1.-steamZone);
    float oldFogZone=oldTownMist(cameraWorld[3].xyz);
    // Combine extinction in one continuous volume instead of applying
    // independent, flattening colour washes. These pockets are anchored
    // in the river, depth-clipped and never attached to the camera.
    float cloud=0.;
    for(int j=0;j<3;j++)cloud+=crossingFog(wp,mistCenter[j],mistRadius[j],mistActive[j]);
-   float tau=(localFog+.42*(1.-exp(-cloud/.42)))*postStrength*(1.-.60*marshClarity);
-   float cap=mix(.23,.38,oldFogZone);
-   float merged=cap*(1.-exp(-tau/cap))*(1.-.55*altitudeRelief)*(1.-.15*mapleGroundRelief)*lakeUpperKeep;
-   c=mix(c,mix(vec3(.54,.61,.56),vec3(.60,.66,.61),oldFogZone),merged);
+   float tau=(localFog+.42*(1.-exp(-cloud/.42)))*postStrength*(1.-.60*marshClarity+.68*marshDawn);
+   float cap=mix(mix(.23,.38,oldFogZone),.34,marshDawn);
+   float gatePixelAt=mod(atan(-wp.z,wp.x+318.3098861838)*318.3098861838,2000.);
+   float gatePixelDistance=abs(mod(gatePixelAt-1964.+1000.,2000.)-1000.);
+   float frontGateAir= smoothstep(12.,32.,gatePixelDistance);
+   float merged=cap*(1.-exp(-tau/cap))*mix(1.,frontGateAir,marshDawn)*(1.-.55*altitudeRelief)*(1.-.15*mapleGroundRelief)*lakeUpperKeep;
+   c=mix(c,mix(mix(vec3(.54,.61,.56),vec3(.60,.66,.61),oldFogZone),vec3(.78,.67,.53),.52*marshDawn),merged);
+   if(steamZone>.001){
+    float vaporTau=openWaterSteam(wp)*steamZone*postStrength;
+    float opacity=.38*(1.-exp(-vaporTau/.38));
+    // Unlit vapor remains soft neutral-olive grey; the actual shadowed
+    // solar scattering pass below supplies the subdued amber light.
+    vec3 oldSteamTint=mix(vec3(.53,.55,.48),vec3(.66,.59,.45),steamMarsh*.65+.18);
+    vec3 steamTint=mix(oldSteamTint,vec3(.60,.61,.57),steamMarsh*.67);
+    c=mix(c,steamTint,opacity);
+   }
    // Direct scattering is already depth-integrated and attenuated; retain
    // the lit pockets after the neutral ambient veil.
-   if(shaftEnabled>.5)c+=sampleLight(vUv,min(64.,length(rayView))/64.)*visibleShaft*postStrength*(1.-.68*altitudeRelief)*(1.-.15*mapleGroundRelief);
+   if(shaftEnabled>.5)c+=sampleLight(vUv,min(64.,length(rayView))/64.)*visibleShaft*(1.+.47*marshDawn)*mix(1.,.28+.72*frontGateAir,marshDawn)*postStrength*(1.-.68*altitudeRelief)*(1.-.15*mapleGroundRelief);
 
    float waterGlareMask=smoothstep(-.24,-.08,airHeight)*(1.-smoothstep(.15,.38,airHeight));
    if(bloomEnabled>.5&&waterGlareMask>0.)c+=vec3(1.,.69,.25)*goldenGlare(vUv)*.90*postStrength*waterGlareMask;
@@ -313,9 +430,28 @@ ${riverMaskGLSL}
     // Faint broad, drifting variations prevent a uniform horizontal band.
     float billow=.84+.10*sin(horizonDir.x*13.+horizonDir.z*9.-riverWind*.08)+.06*sin(horizonDir.z*23.-horizonDir.x*7.+clock*.05);
     float horizonTau=max(0.,horizonDistance-38.)*.017*smoothstep(38.,60.,horizonDistance);
-    float marshTau=max(0.,horizonDistance-65.)*.014*smoothstep(65.,95.,horizonDistance);
-    float distantMist=.65*max((1.-exp(-horizonTau))*lotusHorizonMist,(1.-exp(-marshTau))*marshHorizonMist)*horizonAngle*billow*postStrength*lakeUpperKeep;
-    c=mix(c,vec3(.56,.62,.59),distantMist);
+    float marshTau=max(0.,horizonDistance-65.)*.020*smoothstep(65.,112.,horizonDistance);
+    // Depth-resolved very distant air softens the distant ground/sky
+    // seam; use broad varying elevation falloff instead of a hard layer.
+    float undulation=.010*sin(horizonDir.x*11.+horizonDir.z*8.+riverWind*.06)+.007*sin(horizonDir.z*25.-horizonDir.x*12.+clock*.027);
+    float elevation=horizonDir.y+.012-undulation;
+    float marshProfile=exp(-pow(elevation/(.046+.020*billow),2.))*(1.-smoothstep(.032,.105,horizonDir.y));
+    // Depth-independent shared haze at the very distant ground/sky
+    // junction; soft falloff above the horizon leaves high mountains open.
+    float seamProfile=1.-smoothstep(.025,.080,abs(elevation));
+    float seamMist=smoothstep(85.,165.,horizonDistance)*seamProfile;
+    float lotusMist=.65*(1.-exp(-horizonTau))*lotusHorizonMist*horizonAngle*billow;
+    float upperMistRelief=1.-.20*smoothstep(.005,.075,horizonDir.y);
+    float gateAt=mod(atan(-wp.z,wp.x+318.3098861838)*318.3098861838,2000.);
+    // The city wall and opening are real opaque landmarks, not a
+    // ground/sky seam. Fade only this synthetic horizon band near gate.
+    float gateDistance=abs(mod(gateAt-1964.+1000.,2000.)-1000.);
+    float gateKeep=smoothstep(38.,85.,gateDistance);
+    float marshMist=.80*max(.62*(1.-exp(-marshTau))*marshProfile,seamMist)*marshHorizonMist*upperMistRelief*gateKeep;
+    float distantMist=max(lotusMist,marshMist)*postStrength*lakeUpperKeep;
+    // The distant air and sunlit wetland share the same warm palette.
+    vec3 hazeColor=mix(vec3(.56,.62,.59),vec3(.88,.70,.47),marshDawn*.98);
+    c=mix(c,hazeColor,distantMist);
    }
    // A gentle depth-aware filmic contrast adjustment. Preserve the mist
    // and mountain layers, and don't crush black fabric or pale highlights.
@@ -328,6 +464,8 @@ ${riverMaskGLSL}
    #include <tonemapping_fragment>
    #include <colorspace_fragment>
   }`});
+ // Both atmospheric passes reference the same moving world-space volumes.
+ for(const key of ['mistCenter','mistRadius','mistActive'])scattering.uniforms[key]=composite.uniforms[key];
  const fxScene=new THREE.Scene(),fxCam=new THREE.OrthographicCamera(-1,1,1,-1,0,2),quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),scattering);quad.frustumCulled=false;fxScene.add(quad);
  let shaftsEnabled=true,bloomEnabled=true;const setEffects=e=>{shaftsEnabled=e.shafts!==false;bloomEnabled=e.bloom!==false;composite.uniforms.shaftEnabled.value=shaftsEnabled?1:0;composite.uniforms.bloomEnabled.value=bloomEnabled?1:0;};
  let scale=.46;const resize=(w,h)=>{

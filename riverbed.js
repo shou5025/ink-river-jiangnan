@@ -1,8 +1,8 @@
-import {shoreBedHeight,clipSubmergedGeometry} from './shoreline.js?v=10106';
+import {shoreBedHeight,clipSubmergedGeometry} from './shoreline.js?v=1258';
 import {shallowReach} from './scenery-plan.js?v=68';
 import * as THREE from 'three';
 import {loadKoiAssets} from './koi.js?v=999';
-import {makeShoals} from './shoals.js?v=9916';
+import {makeShoals} from './shoals.js?v=12568';
 import {SECTOR,SECTORS,ROUTE_LENGTH,K,nearPeriod,ringPoint,yawFor,bendStatic,repeatSector,shapeSectorClone} from './route.js?v=65';
 // Bathymetric riverbed: real 3D terrain, rooted aquatic vegetation and animated fish.
 // It is rendered separately as the scene transmitted through the water surface.
@@ -20,8 +20,8 @@ export async function createRiverbed(renderer,loader,center,halfwidth,fluid,shor
   return (.17+.09*(.5+.5*Math.sin(a*4+x*.63))+mid*(pools-shoal))*(1-.61*shallowReach(s));
  }
  function bedY(s,x){const y=-depth(s,x)+.035*Math.sin(s*K*27+x*1.4)+.030*Math.cos(x*2.0-s*K*13);return shore.bankY?shoreBedHeight(s,x,halfwidth,y,shore.bankY):y;}
- const bedMap=await loader.loadAsync('./art/riverbed.png');bedMap.colorSpace=THREE.SRGBColorSpace;bedMap.wrapS=bedMap.wrapT=THREE.RepeatWrapping;bedMap.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
- const grassMap=await loader.loadAsync('./art/watergrass.png');
+ const bedMap=await loader.loadAsync('./art/riverbed.webp');bedMap.colorSpace=THREE.SRGBColorSpace;bedMap.wrapS=bedMap.wrapT=THREE.RepeatWrapping;bedMap.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+ const grassMap=await loader.loadAsync('./art/watergrass.webp');
  // Explicit absolute-route bathymetry, so the underwater shore follows
  // the same widening, terrain and river curves as the visible bank.
  const bedMeshes=[];
@@ -152,10 +152,10 @@ export async function createRiverbed(renderer,loader,center,halfwidth,fluid,shor
    koi.pose(f.model,t,f.phase,f.stroke);
   }
  }
- const target=new THREE.WebGLRenderTarget(Math.max(320,Math.round(innerWidth*.66)),Math.max(240,Math.round(innerHeight*.66)),{depthBuffer:true,stencilBuffer:false,type:THREE.UnsignedByteType});
+ const target=new THREE.WebGLRenderTarget(Math.max(320,Math.round(innerWidth*.66)),Math.max(240,Math.round(innerHeight*.66)),{depthBuffer:true,stencilBuffer:false,type:THREE.UnsignedByteType,format:THREE.RGBAFormat});
  target.depthTexture=new THREE.DepthTexture(target.width,target.height,THREE.UnsignedIntType);target.depthTexture.minFilter=target.depthTexture.magFilter=THREE.NearestFilter;target.texture.minFilter=target.texture.magFilter=THREE.LinearFilter;target.texture.generateMipmaps=false;
  const render=(renderer,camera)=>{const previous=renderer.getRenderTarget();renderer.setRenderTarget(target);renderer.render(scene,camera);renderer.setRenderTarget(previous)};
  let resolution=.66;const resize=(w,h)=>target.setSize(Math.max(320,Math.round(w*resolution)),Math.max(240,Math.round(h*resolution)));
  const setQuality=p=>{resolution=p.bed;resize(innerWidth,innerHeight);};
- return {scene,target,update,render,resize,setQuality,depth,huntCandidates:shoals.huntCandidates,takeMinnow:shoals.takeMinnow,koiAssets:koi,surfaceCandidates:()=>fish.filter(f=>f.root.visible&&!f.breaching&&Number.isFinite(f.ss)),stats:()=>({fish:fish.length,koiSchools:koiSchools.map(q=>({at:q.at,count:q.count})),plants:plantCount,ribbonGrass:ribbonCount,middleGrassClumps,middleGrassPatches,peachGrassClumps,peachGrassPatches,shoreMeshes,continuousBedChunks:bedMeshes.length,visibleFish:fish.filter(f=>f.root.visible).length,depths:fish.filter(f=>f.root.visible).map(f=>Math.round(f.yDepth*100)/100).sort((a,b)=>a-b),depthLayers:3,koi:koi.stats,shoals:shoals.stats()})};
+ return {scene,target,update,render,resize,setQuality,depth,huntCandidates:shoals.huntCandidates,takeMinnow:shoals.takeMinnow,whitefishSurfaceCandidates:shoals.whitefishSurfaceCandidates,createWhitefishBreachModel:shoals.createWhitefishBreachModel,koiAssets:koi,surfaceCandidates:()=>fish.filter(f=>f.root.visible&&!f.breaching&&Number.isFinite(f.ss)),stats:()=>({fish:fish.length,koiSchools:koiSchools.map(q=>({at:q.at,count:q.count})),plants:plantCount,ribbonGrass:ribbonCount,middleGrassClumps,middleGrassPatches,peachGrassClumps,peachGrassPatches,shoreMeshes,continuousBedChunks:bedMeshes.length,visibleFish:fish.filter(f=>f.root.visible).length,depths:fish.filter(f=>f.root.visible).map(f=>Math.round(f.yDepth*100)/100).sort((a,b)=>a-b),depthLayers:3,koi:koi.stats,shoals:shoals.stats()})};
 }

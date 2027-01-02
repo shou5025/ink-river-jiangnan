@@ -18,11 +18,11 @@ export function causticFoldAtlas(size=256,cells=6){
   // Exact distance to the perpendicular bisector of two nearest sites.
   // The soft shoulder broadens the narrow white fold into a natural glow.
   const d=(b-a)/Math.max(.15,2*Math.hypot(ax-bx,ay-by));
-  const width=.038+.100*smooth(.15,.85,.5+.35*Math.sin(k*(u*2-v)+.85*Math.sin(k*v*2))+.15*Math.sin(k*(3*u+2*v)));
-  const core=1-smooth(.018,width+.024,d),halo=(1-smooth(width*.78,width*2.45+.025,d))*.50;
+  const width=.052+.116*smooth(.15,.85,.5+.35*Math.sin(k*(u*2-v)+.85*Math.sin(k*v*2))+.15*Math.sin(k*(3*u+2*v)));
+  const core=1-smooth(.006,width+.045,d),halo=(1-smooth(width*.48,width*2.85+.045,d))*.51;
   const modulation=.52+.29*Math.sin(k*(u+v*2)+.9*Math.sin(k*u*3))+.19*Math.sin(k*(3*u-2*v)+1.65);
   const local=.19+.81*smooth(.12,.76,modulation);
-  const lum=Math.min(1,(core*.83+halo*.44)*local);
+  const lum=Math.min(1,(core*.74+halo*.51)*local);
   const i=(y*size+x)*4;data[i]=Math.round(lum*255);data[i+1]=Math.round(halo*local*255);data[i+2]=0;data[i+3]=255;
  }
  return data;
@@ -94,27 +94,37 @@ vec3 reflectedRiverLightStyled(vec3 p,vec3 normalView,vec3 sunDir,mat4 lightMatr
  float Jxx=1.-2.*travel*H.x,Jxz=-2.*travel*H.y,Jzz=1.-2.*travel*H.z;
  float determinant=abs(Jxx*Jzz-Jxz*Jxz);
  float focus=clamp(.64/(.30+determinant),.13,2.0);
- float pattern=.28+2.05*focus;
- if(stoneReceiver>.5){
-  // Project the actual source-water coordinates onto the receiver. The
-  // existing ray, normal, canal mask and solar shadow remain mandatory.
-  // Moving crests stretch the linked folds and keep line widths varying.
-  // Canonical world coordinates never depend on the camera or its
-  // local fluid-grid origin. Oscillation rocks the ridges in place;
-  // no linear texture scrolling carrying the whole pattern away.
-  float s=mod(atan(-source.z,source.x+318.3098861838)*318.3098861838,2000.);
-  vec2 logical=vec2(length(source.xz+vec2(318.3098861838,0.))-318.3098861838,-s);
-  vec2 oscillation=vec2(.030*sin(bounceClock*.83),.040*sin(bounceClock*.63+.7));
-  vec2 warp=vec2(.045*sin(logical.y*.67-bounceClock*.51),.050*sin(logical.x*.92+logical.y*.29+bounceClock*.42));
-  vec2 uv=logical*vec2(.137,.119)+oscillation+warp;
-  vec2 fold=texture2D(bounceFoldAtlas,uv).rg;
-  // Tight irregular cores and softer adjacent halation; leave the dark
-  // interstices and natural stone texture, instead of a solid bright area.
-  float filament=smoothstep(.065,.70,fold.r),softRidge=fold.g;
-  // More legible interwoven core ridges across a bridge face; the
-  // dim gaps keep stone colour and texture instead of a blanket glow.
-  pattern=.12+.18*focus+(9.4+1.6*focus)*filament+.92*softRidge;
- }
+ // Two overlapping optical-fold fields deform locally as the source
+ // waves converge and diverge. Neither is a translated global texture.
+ // The angular logical coordinate is periodic around the whole 2 km
+ // river; integer longitudinal tile counts preserve the wrap seam.
+ float s=mod(atan(-source.z,source.x+318.3098861838)*318.3098861838,2000.);
+ vec2 logical=vec2(length(source.xz+vec2(318.3098861838,0.))-318.3098861838,-s);
+ vec2 q=logical;float t=bounceClock;
+ // Local warping (bounded displacement) makes separate folds stretch,
+ // pinch and relax at different phases rather than rocking in unison.
+ // Slowly varying periodic world fields control the broad deformation.
+ float ring=6.28318530718*s/2000.;
+ vec2 warpA=vec2(.076*sin(q.x*.92+ring*177.-t*.76)+.040*sin(q.x*2.2-ring*338.+t*.88),
+                 .086*sin(q.x*.64-ring*207.+t*.58)+.032*sin(q.x*1.6+ring*440.-t*1.32));
+ vec2 warpB=vec2(.091*sin(q.x*1.3-ring*264.+t*.64)+.037*sin(q.x*2.1+ring*327.-t*.90),
+                 .073*sin(q.x*.86+ring*145.-t*.77)+.036*sin(q.x*2.5-ring*462.+t*1.17));
+ // Locally refract the stationary fold fields by actual source-water
+ // normals; smaller than one tile so the projected image stays anchored.
+ vec2 slope=vec2(n.x,n.z);
+ vec2 uvA=q*vec2(.137,.119)+warpA+slope*.11;
+ vec2 uvB=q*vec2(.169,.153)+vec2(.37,.68)+warpB-slope*.085;
+ vec2 foldA=texture2D(bounceFoldAtlas,uvA).rg;
+ vec2 foldB=texture2D(bounceFoldAtlas,uvB).rg;
+ // Spatially varying convergence redistributes intensity from one set
+ // of caustic ridges to another; intersections appear and dissolve.
+ // Continuous soft shoulders allow the stone detail to remain visible.
+ float blend=.5+.33*sin(q.x*.83+ring*93.-t*.72)+.12*sin(q.x*1.2-ring*184.+t*.51);
+ float filament=mix(foldA.r,foldB.r,clamp(blend,.05,.95));
+ float shoulder=mix(foldA.g,foldB.g,clamp(blend,.05,.95));
+ float ridge=pow(clamp(filament,0.,1.),1.14);
+ float pattern=mix(.20+.75*focus+(2.80+.50*focus)*ridge+.48*shoulder,
+                   .10+.22*focus+(6.9+1.45*focus)*ridge+.90*shoulder,stoneReceiver);
  float fresnel=.02+.98*pow(1.-clamp(dot(L,n),.04,1.),5.);
  float fade=smoothstep(.055,.20,p.y)*(1.-smoothstep(3.7,6.6,p.y))*exp(-p.y*.16);
  // A resolved water patch contains a distribution of microfacet angles;

@@ -17,3 +17,16 @@ export function poseAvianFoot(f,ankle,air,side){f.group.position.copy(ankle);f.g
   const q=f.digits[i],radius=i===1?.0063:.0055;link(q.segments[0],a,b,radius);link(q.segments[1],b,c,radius*.79);link(q.segments[2],c,d,radius*.60);const n=d.clone().lerp(end,.56);n.y+=.0015;link(q.nail[0],d,n,radius*.52);link(q.nail[1],n,end,radius*.32);
  }
 }
+
+// Wading differs from flying: the foot still faces forward. Curl the digits
+// under the foot early in swing, then unfold them before the pad touches.
+export function poseWadingFoot(f,ankle,side,curl=0,pitch=0){
+ f.group.position.copy(ankle);f.group.rotation.set(pitch,side*.07,0);
+ const L=.092;
+ for(let i=0;i<4;i++){
+  const rear=i===3,angle=rear?Math.PI+side*.23:((i-1)*.70+side*.045)*(1-curl*.77),length=rear?L*.66:i===1?L:L*.86,dx=Math.sin(angle),dz=Math.cos(angle),spread=rear?.003:(i-1)*.005*(1-curl*.75);
+  const pts=[V(spread,0,0)];let pos=pts[0].clone();
+  for(let k=0;k<4;k++){const size=length*[.34,.35,.21,.10][k]+(k===3?.010:0),flex=(rear?-.18:1)*(k+1)*.49*curl;pos=pos.clone().add(V(dx*size*Math.cos(flex),-size*Math.sin(flex)-.0025,dz*size*Math.cos(flex)));pts.push(pos);}
+  const q=f.digits[i],r=i===1?.0063:.0055;for(let k=0;k<3;k++)link(q.segments[k],pts[k],pts[k+1],r*[1,.79,.60][k]);const n=pts[3].clone().lerp(pts[4],.56);n.y+=.0015;link(q.nail[0],pts[3],n,r*.52);link(q.nail[1],n,pts[4],r*.32);
+ }
+}

@@ -3,9 +3,9 @@ import * as THREE from 'three';
 // Long pendulous leading twigs plus shorter forked side shoots make a full crown.
 export function makeWillowHangings(tips,seed=11){
  let state=seed>>>0;const rand=()=>{state=(1664525*state+1013904223)>>>0;return state/4294967296},rr=(a,b)=>a+(b-a)*rand(),TAU=2*Math.PI;
- const P=[],C=[],I=[],PW=[],PP=[],PA=[],T=[],TC=[],TI=[],TW=[],TP=[],TA=[],V=(x,y,z)=>new THREE.Vector3(x,y,z);let leaves=0,branches=0,anchor=V(0,0,0);
+ const P=[],C=[],I=[],PW=[],PP=[],PA=[],T=[],TC=[],TI=[],TW=[],TP=[],TA=[],V=(x,y,z)=>new THREE.Vector3(x,y,z);let leaves=0,branches=0,anchor=V(0,0,0),emitShoot=true,shootOrdinal=seed%10;
  const greens=['#8fa64a','#779843','#a9bc68','#667c36','#bfcb7a','#8fa74b'].map(c=>new THREE.Color(c)),wood=new THREE.Color('#77764b');
- function twig(at,n,thickness,phase,flexAt){branches++;let base=T.length/3;
+ function twig(at,n,thickness,phase,flexAt){if(!emitShoot)return;branches++;let base=T.length/3;
   for(let k=0;k<=n;k++){const t=k/n,pt=at(t),d=at(Math.min(1,t+.035)).sub(at(Math.max(0,t-.035))).normalize(),axis=Math.abs(d.z)>.86?V(1,0,0):V(0,0,1),u=d.clone().cross(axis).normalize(),v=d.clone().cross(u).normalize(),radius=thickness*(1-t)+.0014;
    for(let h=0;h<=4;h++){const ang=h/4*TAU,p=pt.clone().addScaledVector(u,Math.cos(ang)*radius).addScaledVector(v,Math.sin(ang)*radius);T.push(p.x,p.y,p.z);TW.push(flexAt(t));TP.push(phase);TA.push(anchor.x,anchor.y,anchor.z);TC.push(wood.r,wood.g,wood.b);if(k<n&&h<4){const o=base+k*5+h,b=o+5;TI.push(o,o+1,b,o+1,b+1,b);}}
   }
@@ -15,7 +15,7 @@ export function makeWillowHangings(tips,seed=11){
  // individual leaves to form a dense natural curtain at comparable cost.
  function leaf(root,angle,t,size=1,flex=0,phase=0){
   const out=V(Math.cos(angle),0,Math.sin(angle)),dir=out.clone().multiplyScalar(rr(.28,.73)).add(V(0,-rr(.56,.93),0)).normalize();
-  const w=rr(.012,.024)*size,l=rr(.15,.25)*(1-.24*t)*size,right=V(-Math.sin(angle),rr(-.22,.22),Math.cos(angle)).normalize(),col=greens[Math.floor(rand()*greens.length)],idx=P.length/3;leaves++;
+  const w=rr(.012,.024)*size,l=rr(.15,.25)*(1-.24*t)*size,right=V(-Math.sin(angle),rr(-.22,.22),Math.cos(angle)).normalize(),col=greens[Math.floor(rand()*greens.length)],idx=P.length/3;if(!emitShoot)return;leaves++;
   for(const [u,h,shade] of [[0,0,.92],[.43,-1,.91],[.48,0,1.12],[.43,1,.89],[1,0,1.01]]){
    const p=root.clone().addScaledVector(dir,l*u).addScaledVector(right,h*w).addScaledVector(out,-.028*Math.sin(Math.PI*u)+Math.abs(h)*.011);P.push(p.x,p.y,p.z);PW.push(Math.min(1,flex+.028*u));PP.push(phase);PA.push(anchor.x,anchor.y,anchor.z);C.push(col.r*shade,col.g*shade,col.b*shade);
   }
@@ -24,6 +24,8 @@ export function makeWillowHangings(tips,seed=11){
  for(const tip of tips){
   const a=tip.angle,rad=V(Math.cos(a),0,Math.sin(a)),side=V(-Math.sin(a),0,Math.cos(a));
   for(let j=0,N=tip.openWater?(tip.midBranch?1:tip.compact?2:6):(tip.midBranch?2:tip.compact?3:9);j<N;j++){
+   // Retain the exact original positions and random stream of surviving shoots.
+   emitShoot=(shootOrdinal++%10)!==0;
    // Scale each shoot across the available vertical span instead of clipping
    // every shoot to its group's ceiling, which created square-ended tufts.
    const cap=tip.maxLength??4.65,rank=(j+.5)/N,variation=.5+.5*Math.sin(rank*TAU+tip.end.y*.88+tip.angle*2.4);

@@ -5,9 +5,9 @@ const root=document.documentElement;
 const params=new URLSearchParams(location.search);
 const installed=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 const separate=installed||params.get('window')==='1';
-const modes=['auto','0.5','0.67','0.75','0.85','1'];
+const modes=['auto','720','1080','1440','2160'];
 const timers=['0','1','3','5','10'];
-function saved(key,values,fallback){try{const v=localStorage.getItem(key);return values.includes(v)?v:fallback;}catch{return fallback;}}
+function saved(key,values,fallback){try{let v=localStorage.getItem(key);if(key==='inkRiverResolution')v=({'0.5':'1080','0.67':'1440','0.75':'1440','0.85':'2160','1':'2160'})[v]||v;return values.includes(v)?v:fallback;}catch{return fallback;}}
 function store(key,value){try{localStorage.setItem(key,value);}catch{}}
 let resolution=saved('inkRiverResolution',modes,'auto'),idleMinutes=saved('inkRiverIdleScreen',timers,'0'),keepScreen=saved('inkRiverWakeScreen',['0','1'],'0')==='1';
 root.dataset.inkResolution=resolution;
@@ -44,6 +44,8 @@ $('resumeHere').onclick=returnHere;
 $('resolutionSelect').onchange=e=>setResolution(e.target.value);
 $('idleSelect').value=idleMinutes;$('idleSelect').onchange=e=>{idleMinutes=timers.includes(e.target.value)?e.target.value:'0';store('inkRiverIdleScreen',idleMinutes);lastActivity=performance.now();};
 $('wakeScreen').checked=keepScreen;$('wakeScreen').onchange=e=>{keepScreen=e.target.checked;store('inkRiverWakeScreen',keepScreen?'1':'0');};
+$('routeQuick').onclick=()=>{const p=$('displayPanel');p.hidden=false;$('displayToggle').setAttribute('aria-expanded','true');$('effectPanel').hidden=true;$('effectsToggle').setAttribute('aria-expanded','false');placePanels();syncResolution();$('routeSelect').focus({preventScroll:true});};
+$('routeGo').onclick=()=>{if(!document.body.classList.contains('title-mode')||$('load').style.display!=='none')return;const picker=$('routeSelect'),at=Number(picker.value);if(!Number.isFinite(at))return;window.dispatchEvent(new CustomEvent('inkriver:route-jump',{detail:at}));closeMenu();notify('已前往 '+picker.options[picker.selectedIndex].textContent);$('routeQuick').focus({preventScroll:true});};
 $('ambientStart').onclick=()=>enterAmbient(true);
 $('displayPanel').addEventListener('keydown',e=>e.stopPropagation());$('displayPanel').addEventListener('keyup',e=>e.stopPropagation());
 window.addEventListener('keydown',e=>{if(ambient){e.stopImmediatePropagation();e.preventDefault();leaveAmbient();return;}if(root.classList.contains('ink-window-suspended')){e.stopImmediatePropagation();if(e.key==='Escape')returnHere();return;}if(e.key.toLowerCase()==='f'&&!e.repeat&&!/INPUT|SELECT|TEXTAREA/.test(e.target?.tagName||'')){e.preventDefault();setFullscreen(!fullscreenActive());}lastActivity=performance.now();},true);

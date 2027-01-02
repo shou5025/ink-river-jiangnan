@@ -1,0 +1,112 @@
+/* Independent of the WebGL renderer: a real-size image on a quiet paper field. */
+#load.load {
+  position:absolute;inset:0;display:block;overflow:hidden;isolation:isolate;color:#35453b;
+  background:radial-gradient(ellipse at 50% 40%,#f3eddb 0%,#eee6cf 80%,#e9dec3 100%);
+  font-family:"Songti TC","Noto Serif TC","Noto Serif CJK TC",serif;letter-spacing:normal;
+}
+#load .scrollStage {
+  width:min(100vw,177.78vh);height:min(100vh,56.25vw);position:absolute;
+  top:50%;left:50%;transform:translate(-50%,-50%);container-type:size;
+}
+#load .scrollPanel {position:absolute;inset:0;opacity:1;transition:opacity .45s ease; }
+#load .scrollPanel.changing {opacity:0}
+#load .scrollPicture {
+  position:absolute;display:flex;align-items:center;justify-content:center; margin:0;
+  overflow:visible; background:none;
+}
+#load .scrollPicture img {display:block;max-width:100%;max-height:100%;width:auto;height:auto;
+  object-fit:contain;box-shadow:0 3px 15px #4037252c;outline:1px solid #d5cbb2;}
+#load .scrollPanel[data-layout="portrait"] .scrollPicture {left:48%;top:8%;width:38%;height:84%;}
+#load .scrollPanel[data-layout="study"] .scrollPicture{left:14%;top:25%;width:72%;height:52%;}
+#load .scrollPanel[data-layout="panorama"] .scrollPicture {left:6.4%;top:25.2%;width:87.2%;height:49%;}
+#load .scrollTitle {position:absolute;display:flex;flex-direction:column;gap:1.5cqh;align-items:flex-start;}
+#load .scrollPanel[data-layout="portrait"] .scrollTitle {left:16.5%;top:26%;width:28%; }
+#load .scrollPanel:is([data-layout="panorama"],[data-layout="study"]) .scrollTitle {left:0;right:0;top:9%;text-align:center;align-items:center;gap:1.2cqh; }
+#load .scrollTitle .smallKicker {font:500 clamp(10px,.68cqw,16px)/1.4 system-ui;letter-spacing:.32em;color:#746e5d;}
+#load .scrollTitle h1 {font-weight:500;font-size:clamp(40px,4.65cqw,106px);line-height:1.1;letter-spacing:.16em;margin:0;}
+#load .scrollTitle p {font-size:clamp(16px,1.32cqw,31px);letter-spacing:.24em;color:#747260;margin:0;font-weight:400;}
+#load .scrollTitle .scrollName {font-size:clamp(16px,1.50cqw,36px);letter-spacing:.12em;color:#3e4c3e;margin-top:2.8cqh;}
+#load .scrollTitle .scrollName::before{content:"";display:block;width:3.8cqw;height:1px;background:#b9ad95;margin:0 0 1.7cqh;}
+#load .scrollPanel:is([data-layout="panorama"],[data-layout="study"]) .scrollTitle .smallKicker {display:none}
+#load .scrollPanel:is([data-layout="panorama"],[data-layout="study"]) .scrollTitle h1 {font-size:clamp(36px,3.05cqw,72px)}
+#load .scrollPanel:is([data-layout="panorama"],[data-layout="study"]) .scrollTitle .scrollName {font-size:clamp(14px,1.08cqw,25px);margin-top:0;letter-spacing:.12em;}
+#load .scrollPanel:is([data-layout="panorama"],[data-layout="study"]) .scrollTitle .scrollName::before{display:none}
+#load .scrollProgress {position:absolute;z-index:2;left:39%;width:22%;bottom:12%;color:#746e5e;}
+#load .scrollStage[data-layout="portrait"] .scrollProgress{left:16.5%;width:20%;bottom:19%;}
+#load .scrollTrack {height:2px;background:#ccc0a5;overflow:hidden;}
+#load .scrollTrack span {display:block;height:100%;width:6%;background:#706e57;transition:width .45s ease;}
+#load .scrollStatus {font:400 clamp(12px,.82cqw,15px)/1.6 system-ui;color:#706e5d;letter-spacing:.04em;margin:0 0 7px;text-align:left;min-height:1.6em;}
+#load .scrollProgress small {text-align:left;margin:0;font:inherit;}
+#load .scrollNav {display:none;}
+body.scroll-preview #load .scrollNav{display:flex;justify-content:center;gap:18px;position:absolute;bottom:3%;left:0;right:0;align-items:center;color:#6a6857;font:14px system-ui;}
+body.scroll-preview #load .scrollNav button{padding:8px 15px;background:#f4eedc;border:1px solid #baa98c;color:#455447;border-radius:2px;cursor:pointer;}
+body.scroll-preview #load .scrollProgress{display:none}
+#load .error{position:absolute;z-index:3;left:50%;top:50%;transform:translate(-50%,-50%);padding:20px 28px;background:#172b23e6;color:#ffe8ce;text-align:center;border-radius:8px;border:1px solid #d0b17f;}
+@media(orientation:portrait) and (max-width:800px){
+ #load .scrollStage {width:100vw;height:100dvh;}
+ #load .scrollPanel .scrollPicture,#load .scrollPanel[data-layout="portrait"] .scrollPicture,#load .scrollPanel[data-layout="panorama"] .scrollPicture,#load .scrollPanel[data-layout="study"] .scrollPicture{left:4%;width:92%;top:22%;height:62%;}
+ #load .scrollPanel .scrollTitle,#load .scrollPanel[data-layout="portrait"] .scrollTitle,#load .scrollPanel:is([data-layout="panorama"],[data-layout="study"]) .scrollTitle{left:4%;right:4%;top:5%;width:92%;text-align:center;align-items:center;gap:5px;}
+ #load .scrollTitle .smallKicker{display:none}
+ #load .scrollPanel .scrollTitle h1{font-size:42px;}
+ #load .scrollPanel .scrollTitle .scrollName{margin:0;font-size:16px}
+ #load .scrollTitle .scrollName::before{display:none;}
+ #load .scrollPanel .scrollTitle p{font-size:14px;}
+ #load .scrollProgress,#load .scrollStage[data-layout="portrait"] .scrollProgress{left:14%;width:72%;bottom:7%;}
+ #load .scrollStatus{font-size:12px}
+}
+@media(prefers-reduced-motion:reduce){#load .scrollPanel,#load .scrollTrack span{transition:none}}
+
+/* Loading mode only; the manual full-resolution gallery remains unchanged.
+   Each separate, prepainted surface fades on the compositor timeline. The
+   graphics engine can do expensive synchronous work without queueing JS
+   timers or skipping through the remaining photographs afterward. */
+#load:has(.load-rotation){background:#f1ebd8;}
+#load .load-rotation .scrollPanel{background:#f1ebd8;opacity:0;transition:none;pointer-events:none;}
+#load .load-rotation .scrollPanel[data-slot="0"]{opacity:1;}
+#load .load-rotation.load-rotating .scrollPanel{
+ opacity:0;will-change:opacity;transform:translateZ(0);
+ animation:inkScrollCompositor var(--scroll-duration,80s) linear var(--scroll-delay,0s) infinite;
+}
+@keyframes inkScrollCompositor{
+ 0%{opacity:0}
+ .5625%,6.25%{opacity:1}
+ 6.8125%,100%{opacity:0}
+}
+#load .load-rotation .scrollProgress,#load .load-rotation[data-layout="portrait"] .scrollProgress{
+ left:39%;width:22%;bottom:3%;z-index:4;
+}
+#load .load-rotation .scrollProgress small{display:block;text-align:center;font:400 clamp(11px,.75cqw,14px)/1.5 system-ui;margin:0 0 4px;}
+@media(orientation:portrait) and (max-width:800px){
+ #load .load-rotation .scrollProgress,#load .load-rotation[data-layout="portrait"] .scrollProgress{left:16%;width:68%;bottom:7%;}
+}
+@media(prefers-reduced-motion:reduce){
+ #load .load-rotation.load-rotating .scrollPanel{animation:none;will-change:auto;opacity:0}
+ #load .load-rotation .scrollPanel[data-slot="0"]{opacity:1}
+}
+/* Two live layers only; never reserve sixteen full viewport GPU surfaces. */
+#load .load-two-panels .scrollPanel{background:#f1ebd8;opacity:0;pointer-events:none;transition:opacity .45s ease;will-change:opacity;transform:translateZ(0);}
+#load .load-two-panels .scrollPanel.shown{opacity:1}
+#load .load-two-panels .scrollProgress{left:39%;width:22%;bottom:3%;z-index:4;}
+@media(orientation:portrait) and (max-width:800px){#load .load-two-panels .scrollProgress{left:16%;width:68%;bottom:7%;}}
+@media(prefers-reduced-motion:reduce){#load .load-two-panels .scrollPanel{transition:none;}}
+
+/* Traditional silk mounting: the artwork is the heart of a real scroll.
+   The border and woven backing travel with each displayed image. */
+#load .scrollPicture img {
+ box-sizing:border-box;
+ background-color:#d5c7a6;
+ background-image:
+  repeating-linear-gradient(0deg,rgba(116,92,52,.085) 0px,rgba(116,92,52,.085) 1px,rgba(255,249,224,.10) 1px,rgba(255,249,224,.10) 2px),
+  repeating-linear-gradient(90deg,rgba(102,84,54,.065) 0px,rgba(102,84,54,.065) 1px,transparent 1px,transparent 3px),
+  linear-gradient(100deg,#d2bf98,#e1d4b5 48%,#d4c29b);
+ padding:clamp(13px,1.9cqh,26px) clamp(26px,3.05cqw,60px);
+ border:1px solid #a99470;outline:1px solid #e9dfc5;
+ box-shadow:0 6px 19px #463a2b31,inset 0 0 0 2px #e9dcc0;
+}
+#load .scrollPanel[data-layout="portrait"] .scrollPicture img{
+ padding:clamp(24px,4.25cqh,62px) clamp(13px,1.35cqw,28px);
+}
+@media(orientation:portrait) and (max-width:800px){
+ #load .scrollPicture img{padding:12px 22px}
+ #load .scrollPanel[data-layout="portrait"] .scrollPicture img{padding:24px 12px}
+}

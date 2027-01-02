@@ -17,7 +17,7 @@ export function createFloating(scene,center,half,fluid){
  function leafMesh(kind,variant=0){
   const P=[],C=[],I=[];
   function blade(cx,cz,len,w,angle,hex,form){
-   const c=new THREE.Color(hex),idx=P.length/3,rows=9;
+   const c=new THREE.Color(hex),idx=P.length/3,rows=form===1?4:9;
    for(let j=0;j<=rows;j++){const q=j/rows,zz=(q-.5)*len,sw=w*(Math.sin(Math.PI*q)**(form===1?.57:1.10)+.02)*.5;
     for(let k=-1;k<=1;k++){let x=k*sw,y=.005*Math.sin(q*PI)+.009*Math.abs(k)*Math.sin(q*PI)*(form===2?1.7:.55);
      P.push(cx+x*Math.cos(angle)+zz*Math.sin(angle),y,cz+zz*Math.cos(angle)-x*Math.sin(angle));

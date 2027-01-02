@@ -1,4 +1,4 @@
-import {waterCausticGLSL} from './water-caustic.js?v=10108';
+import {waterCausticGLSL} from './water-caustic.js?v=123';
 import {sunVisibilityGLSL,riverMaskGLSL,dawnZoneGLSL} from './sun-visibility.js?v=9943';
 // Environment shadow is filtered at the actual shaded body location.
 // Self-occlusion uses current world-space pose proxy volumes: no lagging
@@ -31,7 +31,11 @@ float stableCharacterSun(sampler2D tex,vec2 size,float strength,vec4 broad,vec4 
  // retains tree canopy silhouettes and building/bridge shadow edges.
  float stable=shadeMap(tex,size,broad,11.,.0020);
  float projected=shadeMap(tex,size,detail,3.2,.00125);
+ // Fine per-fibre shadow sampling is prone to aliasing on the straw
+ // cape; use the broad character probe, with a softly filtered footprint.
+ float capeStable=stable;
  float visibility=mix(stable,projected,.83);
+ visibility=mix(visibility,capeStable,humanCapeReceiver);
  // Visible sunlit cloth, woven straw and skin gain the same real direct
  // light as the river, while underlying shadow detail stays readable.
  // BRDF and normals still determine which side of each limb is illuminated.
@@ -41,6 +45,8 @@ float stableCharacterSun(sampler2D tex,vec2 size,float strength,vec4 broad,vec4 
 // Shared reflection solver for cloth, wood, stone and thin foliage.
 ${waterCausticGLSL}
 vec3 humanWaterBounce(vec3 p,vec3 n,sampler2D map,vec2 size){
+ // No moving high-frequency water caustic pattern on individual straw.
+ if(humanCapeReceiver>.5)return vec3(0.);
  return reflectedRiverLight(p,n,humanLightSun,humanLightMatrix,map,size);
 }
 // Soft capsule visibility along the real sun vector. Reject the capsule
@@ -93,7 +99,7 @@ float characterSelfSun(vec3 p){
   occ=max(occ,max(h1,h2));
  }
  occ=max(occ,capeOcclusion(p,L));
- return 1.-.55*occ;
+ return 1.-mix(.55,.28,humanCapeReceiver)*occ;
 }
 // Warm backlit rim on actual grazing surfaces, approximating the small
 // fibres on straw, woven cloth and hair. This is directional, shadowed

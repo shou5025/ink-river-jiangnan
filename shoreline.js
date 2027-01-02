@@ -2,9 +2,14 @@ import * as THREE from 'three';
 import {naturalReach,shallowReach,smooth} from './scenery-plan.js?v=992';
 // Shared mathematical seam between visible terrain and real submerged bank.
 export function shoreTongue(s,side,d){return shallowReach(s)*Math.max(0,Math.sin(s*.083+side*.9))*1.8*(1-Math.min(1,Math.max(0,d)/4));}
-export function naturalToeWidth(s){return .14+2.31*naturalReach(s);}
+// Maintain the low, shallow sandbar up to the exterior gate mouth.
+ // The navigation width and river centre are unchanged; only the terrain
+ // and the corresponding submerged bank profile follow this local taper.
+export function gateSandbankReach(s){const at=((s%2000)+2000)%2000;return smooth(1918,1940,at)*(1-smooth(1961.7,1964,at));}
+export function shorelineNaturalReach(s){return Math.max(naturalReach(s),gateSandbankReach(s));}
+export function naturalToeWidth(s){return .14+2.31*Math.max(naturalReach(s),.65*gateSandbankReach(s));}
 export function shoreBedHeight(s,x,half,nativeY,bankY){
- const side=x<0?-1:1,edge=Math.max(0,half(s)-Math.abs(x)),tongue=shoreTongue(s,side,0),d=-edge+tongue,f=smooth(.01,.10,naturalReach(s));if(f<=0)return nativeY;
+ const side=x<0?-1:1,edge=Math.max(0,half(s)-Math.abs(x)),tongue=shoreTongue(s,side,0),d=-edge+tongue,f=smooth(.01,.10,shorelineNaturalReach(s));if(f<=0)return nativeY;
  const toe=-naturalToeWidth(s),y=d>=toe?Math.min(-.025,bankY(s,side,d)):bankY(s,side,toe)*(1-smooth(0,1.65,toe-d))+nativeY*smooth(0,1.65,toe-d);
  return nativeY+(y-nativeY)*f;
 }

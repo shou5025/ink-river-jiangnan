@@ -9,3 +9,5 @@ SIL Open Font License 1.1 (Bakudai-OFL.txt); rasterized dock lettering.
 V73: Bakudai 1.48 Regular from https://cdn.jsdelivr.net/gh/max32002/bakudaifont@1.48/webfont/Bakudai-Regular.woff2 ; all 58 unique Traditional Chinese dock-name glyphs rasterized consistently.
 
 V0.99.26: The engraved 煙雨江城 stone tablet uses four glyphs rasterized from the same SIL OFL Bakudai 1.48 brush typeface.
+
+1.25.45: Upper city-gate plaque 雲水城 uses original Northern Song dynasty calligraphy by Su Shi. 雲、水 from 黃州寒食帖, National Palace Museum (https://digitalarchive.npm.gov.tw/Collection/Detail/14714?dep=P); public-domain faithful scan: https://commons.wikimedia.org/wiki/File:Su_Shi-Cold_Food_Observance.jpg . 城 from 新歲展慶帖, Palace Museum (https://www.dpm.org.cn/collection/handwriting/231045.html); public-domain faithful scan: https://commons.wikimedia.org/wiki/File:苏轼新岁展庆，人来得书卷.png . Ink contours mechanically extracted and rendered as gilded carving.

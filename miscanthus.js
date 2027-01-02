@@ -91,6 +91,19 @@ export function makeMarshGroundTexture(){
    c.strokeStyle='rgba(255,252,239,.72)';c.lineWidth=.60;c.beginPath();c.moveTo(X+dx*.3,Y+dy*.23);c.quadraticCurveTo(X+dx*.72,Y+dy*.49-1.6,X+dx,Y+dy);c.stroke();
   });
  }
+ // Broader overlapping panicle crowns and shaded hollows survive mip
+ // filtering at scenic distance. Each tuft has an ivory crest, straw
+ // side and muted green at the base (never an emissive white blob).
+ for(let i=0;i<365;i++){
+  const x=r()*512,y=r()*512,u=x*TAU/512,v=y*TAU/512,angle=-.64+.48*Math.sin(u*2+v)+.22*Math.cos(v*3-u),length=14+17*r(),width=5+7*r(),light=.5+.5*Math.sin(u*3+v*2+.6*Math.sin(v*4));
+  repeat(x,y,(X,Y)=>{
+   c.save();c.translate(X,Y);c.rotate(angle);
+   c.fillStyle='rgba(128,146,91,.44)';c.beginPath();c.ellipse(-length*.12,width*.38,length*.58,width*.74,.15,0,TAU);c.fill();
+   const sm=['#e6e2ca','#f1eee0','#f8f5e9','#d8d7bd'][Math.floor(light*3.999)];
+   for(let k=0;k<13;k++){const f=k/12,yy=(f-.5)*width*1.25,len=length*(.55+.45*Math.sin(Math.PI*f));c.strokeStyle=k%3===0?'#c8c9ad':sm;c.lineWidth=1.2+1.2*(1-Math.abs(f-.5)*2);c.beginPath();c.moveTo(-len*.45,yy+width*.15);c.quadraticCurveTo(0,yy-width*.27,len*.55,yy*.36-width*.12);c.stroke();}
+   c.restore();
+  });
+ }
  const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.anisotropy=4;return tex;
 }
 // Separate sandbar silt, not the shared dark grass terrain map. Pale

@@ -36,3 +36,25 @@ vec2 inkWindLogical(vec2 p){
  return vec2(length(p+vec2(318.3098861838,0.))-318.3098861838,-atan(-p.y,p.x+318.3098861838)*318.3098861838);
 }
 `;
+
+// Marsh-only gust front. Larger coherent bursts travel diagonally across
+// the grass at walking speed, with secondary ripples following the crest.
+// This is separate from the water and leaf gusts so those are unchanged.
+export function meadowGust(x,s,t){
+ const at=wrap(s),on=smooth(1545,1580,at)*(1-smooth(1940,1965,at));
+ if(on<.00001)return 0;
+ const q=at-.68*x+5.0*t+2.4*Math.sin(x*.12)+1.5*Math.sin(at*.065);
+ const crest=.5+.5*Math.cos(q*.263),tail=.5+.5*Math.cos(q*.57+.7);
+ const packet=.78+.22*Math.sin(at*.085+t*.26)**2;
+ return on*packet*(.12+.88*smooth(.27,.83,crest))*(.84+.16*tail);
+}
+export const meadowWindGLSL=`
+float inkMeadowGust(vec2 p,float t){
+ float s=mod(-p.y,2000.);
+ float on=smoothstep(1545.,1580.,s)*(1.-smoothstep(1940.,1965.,s));
+ float q=s-.68*p.x+5.*t+2.4*sin(p.x*.12)+1.5*sin(s*.065);
+ float crest=.5+.5*cos(q*.263),tail=.5+.5*cos(q*.57+.7);
+ float packet=sin(s*.085+t*.26);
+ return on*(.78+.22*packet*packet)*(.12+.88*smoothstep(.27,.83,crest))*(.84+.16*tail);
+}
+`;

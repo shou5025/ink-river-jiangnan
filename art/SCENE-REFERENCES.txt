@@ -52,3 +52,5 @@ V84 unique old-town right-bank willow: user-provided mirrored lakeside photograp
 0.99.13 willow-bank grass turf: ambientCG Grass004 (CC0), https://ambientcg.com/view?id=Grass004. Optimized source color, OpenGL normal and roughness maps combined with original curved instanced grass blades.
 
 0.99.16 birds: original feather colour and fine bump textures, UV-seamed contour and wing vane patterns for animated white cranes and kingfishers; no external bird models inserted.
+
+1.25.6 city-wall natural irregular rock texture restored from the previous project asset: Poly Haven Broken Wall (CC0), https://polyhaven.com/a/broken_wall ; diffuse and height maps, with a tangent-space normal map derived from the height map. Distant lotus woodland cards use the game's existing chinaberry artwork.
